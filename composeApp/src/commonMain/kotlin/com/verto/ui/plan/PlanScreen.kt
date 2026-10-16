@@ -1,5 +1,7 @@
 package com.verto.ui.plan
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -186,8 +188,8 @@ private fun TaskRow(task: Task, today: LocalDate?, muted: Boolean, onClick: () -
         foldSize = 12.dp,
         onClick = onClick,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(4.dp).height(48.dp)) { Surface(Modifier.fillMaxSize(), color = TaskAccent) {} }
+        Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(4.dp).fillMaxHeight()) { Surface(Modifier.fillMaxSize(), color = TaskAccent) {} }
             Row(
                 Modifier.padding(horizontal = 16.dp, vertical = 14.dp).weight(1f),
                 verticalAlignment = Alignment.CenterVertically,

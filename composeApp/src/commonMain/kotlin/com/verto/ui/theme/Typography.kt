@@ -2,6 +2,8 @@ package com.verto.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -83,5 +85,11 @@ internal fun rememberVertoTypography(): Typography {
         Font(Res.font.encode_sans_condensed_medium, FontWeight.Medium),
         Font(Res.font.encode_sans_condensed_semibold, FontWeight.SemiBold),
     )
-    return buildVertoTypography(voice, interfaceFont)
+    return remember(voice, interfaceFont) { buildVertoTypography(voice, interfaceFont) }
 }
+
+/** What she types is interface, not voice: same size as body text, in the condensed face. */
+val Typography.fieldText: TextStyle get() = bodyLarge.copy(fontFamily = labelLarge.fontFamily)
+
+/** Data such as dates reads in the interface face too. */
+val Typography.dataText: TextStyle get() = bodyMedium.copy(fontFamily = labelLarge.fontFamily)

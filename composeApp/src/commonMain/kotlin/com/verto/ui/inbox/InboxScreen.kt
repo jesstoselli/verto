@@ -40,6 +40,7 @@ import com.verto.ui.common.ScreenHeader
 import com.verto.ui.common.SectionHeader
 import com.verto.ui.theme.BettaPeriwinkle
 import org.koin.compose.viewmodel.koinViewModel
+import com.verto.ui.theme.fieldText
 
 @Composable
 fun InboxScreen(onMakeRoutine: (String) -> Unit, viewModel: InboxViewModel = koinViewModel()) {
@@ -69,6 +70,7 @@ fun InboxScreen(onMakeRoutine: (String) -> Unit, viewModel: InboxViewModel = koi
                     Text("O que apareceu?", style = MaterialTheme.typography.titleMedium)
                     OutlinedTextField(
                         value = state.draft,
+                        textStyle = MaterialTheme.typography.fieldText,
                         onValueChange = viewModel::onDraftChange,
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = { Text("Escreve do jeito que vier.") },

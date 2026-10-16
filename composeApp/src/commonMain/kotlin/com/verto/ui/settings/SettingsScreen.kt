@@ -24,6 +24,7 @@ import com.verto.ui.common.EditorScaffold
 import com.verto.ui.common.EditorSection
 import com.verto.ui.common.Hint
 import org.koin.compose.viewmodel.koinViewModel
+import com.verto.ui.theme.fieldText
 
 @Composable
 fun SettingsScreen(onOpenAccount: () -> Unit, onClose: () -> Unit, viewModel: SettingsViewModel = koinViewModel()) {
@@ -52,6 +53,7 @@ fun SettingsScreen(onOpenAccount: () -> Unit, onClose: () -> Unit, viewModel: Se
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = state.quietStart,
+                    textStyle = MaterialTheme.typography.fieldText,
                     onValueChange = viewModel::setQuietStart,
                     modifier = Modifier.weight(1f),
                     label = { Text("De") },
@@ -61,6 +63,7 @@ fun SettingsScreen(onOpenAccount: () -> Unit, onClose: () -> Unit, viewModel: Se
                 )
                 OutlinedTextField(
                     value = state.quietEnd,
+                    textStyle = MaterialTheme.typography.fieldText,
                     onValueChange = viewModel::setQuietEnd,
                     modifier = Modifier.weight(1f),
                     label = { Text("Até") },

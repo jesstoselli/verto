@@ -43,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -214,6 +215,7 @@ private fun EnergyPicker(energy: EnergyLevel, onPick: (EnergyLevel) -> Unit) {
 private fun FocusCard(focus: FocusItem, onOpen: () -> Unit) {
     FoldedSurface(
         onClick = onOpen,
+        onClickLabel = "Abrir Só 1 coisa",
         modifier = Modifier.fillMaxWidth(),
         foldColor = MaterialTheme.colorScheme.primary,
         foldSize = 28.dp,
@@ -225,7 +227,15 @@ private fun FocusCard(focus: FocusItem, onOpen: () -> Unit) {
             Modifier.padding(start = 20.dp, end = 34.dp, top = 20.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("Seu próximo passo", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Seu próximo passo",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+                Text("Só 1 coisa ›", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
             Text(focus.title, style = MaterialTheme.typography.headlineSmall)
             // The action gets its own line: sharing one with the context squeezed it into broken words at large font sizes.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -291,6 +301,7 @@ private fun AnchorFlowCard(
     onSkip: (String) -> Unit,
     onUndo: (String) -> Unit,
 ) {
+    val titleLine = with(LocalDensity.current) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         PathRail(
             nodeState = when {
@@ -301,6 +312,8 @@ private fun AnchorFlowCard(
             drawBefore = !isFirst,
             drawAfter = !isLast,
             modifier = Modifier.fillMaxHeight(),
+            // Level with the anchor name: the card's 16dp padding, then half its first line.
+            nodeCenterY = 16.dp + titleLine / 2,
         )
         FoldedSurface(
             modifier = Modifier.weight(1f).padding(bottom = if (isLast) 0.dp else 10.dp),
@@ -392,8 +405,8 @@ private fun TaskCardView(
         foldColor = TaskAccent,
         foldSize = 12.dp,
     ) {
-        Row {
-            Surface(Modifier.width(4.dp).height(54.dp), color = TaskAccent) {}
+        Row(Modifier.height(IntrinsicSize.Min)) {
+            Surface(Modifier.width(4.dp).fillMaxHeight(), color = TaskAccent) {}
             Column(Modifier.padding(16.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(card.task.title, style = MaterialTheme.typography.titleMedium)
                 card.task.dueDate?.let { due ->

@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.verto.data.repository.StepDraft
 import com.verto.domain.model.StepEnergy
 import com.verto.ui.common.label
+import com.verto.ui.theme.fieldText
 
 /** [key] is a UI-only identity so rows keep focus while titles change; [id] is the stored step, if any. */
 data class EditableStep(val key: String, val id: String?, val title: String, val energy: StepEnergy)
@@ -97,6 +98,7 @@ fun StepListEditor(
                     }
                     OutlinedTextField(
                         value = step.title,
+                        textStyle = MaterialTheme.typography.fieldText,
                         onValueChange = { onTitle(step.key, it) },
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = { Text("O que fazer") },

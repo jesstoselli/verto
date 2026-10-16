@@ -19,6 +19,7 @@ import com.verto.ui.common.EditorSection
 import com.verto.ui.common.EditorScaffold
 import com.verto.ui.common.Hint
 import org.koin.compose.viewmodel.koinViewModel
+import com.verto.ui.theme.fieldText
 
 @Composable
 fun AccountScreen(onClose: () -> Unit, viewModel: AccountViewModel = koinViewModel()) {
@@ -41,6 +42,7 @@ fun AccountScreen(onClose: () -> Unit, viewModel: AccountViewModel = koinViewMod
                 EditorSection(title = "Entrar", hint = "Leva seu Verto com você entre os dispositivos.") {
                     OutlinedTextField(
                         value = state.email,
+                        textStyle = MaterialTheme.typography.fieldText,
                         onValueChange = viewModel::setEmail,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("E-mail") },
@@ -49,6 +51,7 @@ fun AccountScreen(onClose: () -> Unit, viewModel: AccountViewModel = koinViewMod
                     )
                     OutlinedTextField(
                         value = state.password,
+                        textStyle = MaterialTheme.typography.fieldText,
                         onValueChange = viewModel::setPassword,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Senha") },

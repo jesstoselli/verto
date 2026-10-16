@@ -21,6 +21,7 @@ import com.verto.ui.common.ClockMask
 import com.verto.ui.common.EditorScaffold
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import com.verto.ui.theme.fieldText
 
 @Composable
 fun AnchorEditorScreen(
@@ -39,6 +40,7 @@ fun AnchorEditorScreen(
         ) {
             OutlinedTextField(
                 value = state.name,
+                textStyle = MaterialTheme.typography.fieldText,
                 onValueChange = viewModel::setName,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Nome") },
@@ -52,9 +54,10 @@ fun AnchorEditorScreen(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
-                    state.start,
-                    viewModel::setStart,
-                    Modifier.weight(1f),
+                    value = state.start,
+                    onValueChange = viewModel::setStart,
+                    modifier = Modifier.weight(1f),
+                    textStyle = MaterialTheme.typography.fieldText,
                     label = { Text("De") },
                     placeholder = { Text("12:00") },
                     singleLine = true,
@@ -62,9 +65,10 @@ fun AnchorEditorScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 OutlinedTextField(
-                    state.end,
-                    viewModel::setEnd,
-                    Modifier.weight(1f),
+                    value = state.end,
+                    onValueChange = viewModel::setEnd,
+                    modifier = Modifier.weight(1f),
+                    textStyle = MaterialTheme.typography.fieldText,
                     label = { Text("Até") },
                     placeholder = { Text("14:00") },
                     singleLine = true,

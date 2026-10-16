@@ -9,6 +9,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -69,6 +71,7 @@ fun FoldedSurface(
     cornerRadius: Dp = 18.dp,
     shadowElevation: Dp = 0.dp,
     onClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val shape = remember(cornerRadius, foldSize) { FoldedShape(cornerRadius, foldSize) }
@@ -77,7 +80,14 @@ fun FoldedSurface(
         if (onClick == null) {
             Surface(color = color, shape = shape, shadowElevation = shadowElevation, content = body)
         } else {
-            Surface(onClick = onClick, color = color, shape = shape, shadowElevation = shadowElevation, content = body)
+            Surface(
+                onClick = onClick,
+                modifier = if (onClickLabel == null) Modifier else Modifier.semantics { onClick(label = onClickLabel) { onClick(); true } },
+                color = color,
+                shape = shape,
+                shadowElevation = shadowElevation,
+                content = body,
+            )
         }
         // Drawn over the card, outside the semantics, and with no pointer input: taps still reach the card.
         Canvas(Modifier.matchParentSize()) {

@@ -35,6 +35,7 @@ import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import kotlin.time.Instant
+import com.verto.ui.theme.fieldText
 
 @Composable
 fun TaskEditorScreen(
@@ -51,6 +52,7 @@ fun TaskEditorScreen(
         EditorSection(title = "A tarefa") {
             OutlinedTextField(
                 value = state.title,
+                textStyle = MaterialTheme.typography.fieldText,
                 onValueChange = viewModel::setTitle,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("O que é") },
@@ -58,6 +60,7 @@ fun TaskEditorScreen(
             )
             OutlinedTextField(
                 value = state.notes,
+                textStyle = MaterialTheme.typography.fieldText,
                 onValueChange = viewModel::setNotes,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Notas (opcional)") },

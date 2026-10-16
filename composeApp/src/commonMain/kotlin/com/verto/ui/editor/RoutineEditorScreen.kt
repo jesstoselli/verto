@@ -21,6 +21,7 @@ import com.verto.ui.common.EditorScaffold
 import com.verto.ui.common.weekdayShortNames
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import com.verto.ui.theme.fieldText
 
 @Composable
 fun RoutineEditorScreen(
@@ -38,6 +39,7 @@ fun RoutineEditorScreen(
         EditorSection(title = "A rotina") {
             OutlinedTextField(
                 value = state.name,
+                textStyle = MaterialTheme.typography.fieldText,
                 onValueChange = viewModel::setName,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Nome") },

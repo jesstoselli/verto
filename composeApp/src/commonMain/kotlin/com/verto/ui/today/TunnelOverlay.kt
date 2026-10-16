@@ -32,6 +32,7 @@ import com.verto.ui.common.FoldedSurface
 import com.verto.ui.common.Hint
 import com.verto.ui.common.focusSurfaceColor
 import com.verto.ui.common.label
+import com.verto.ui.theme.fieldText
 
 internal fun TunnelItem.title(): String = when (this) {
     is TunnelItem.RoutineStep -> step.title
@@ -125,6 +126,7 @@ private fun SplitForm(onCancel: () -> Unit, onConfirm: (List<String>) -> Unit) {
     pieces.forEachIndexed { index, text ->
         OutlinedTextField(
             value = text,
+            textStyle = MaterialTheme.typography.fieldText,
             onValueChange = { value -> pieces = pieces.toMutableList().also { it[index] = value } },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Pedaço ${index + 1}") },
