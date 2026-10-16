@@ -69,7 +69,6 @@ fun SettingsScreen(onOpenAccount: () -> Unit, onClose: () -> Unit, viewModel: Se
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
             }
-            Button(onClick = viewModel::saveQuietHours, modifier = Modifier.fillMaxWidth()) { Text("Salvar horário") }
             state.message?.let { Hint(it) }
         }
         EditorSection("Dia limpo", hint = "Tira tudo de Pra hoje e guarda os despejos soltos. Nada é apagado.") {

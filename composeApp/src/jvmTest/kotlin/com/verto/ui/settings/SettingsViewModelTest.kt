@@ -36,20 +36,21 @@ class SettingsViewModelTest : ViewModelTest() {
     }
 
     @Test
-    fun quietHours_needTwoDifferentValidTimes() {
+    fun quietHours_saveAsSoonAsBothAreValid() {
         val vm = viewModel()
 
-        vm.setQuietStart("25")
-        vm.saveQuietHours()
+        vm.setQuietStart("2")
+        assertEquals(null, vm.state.value.message)
+
+        vm.setQuietStart("2500")
         assertEquals("Use horários como 22:00.", vm.state.value.message)
 
         vm.setQuietStart("2300")
         vm.setQuietEnd("2300")
-        vm.saveQuietHours()
         assertEquals("O silêncio precisa começar e terminar em horários diferentes.", vm.state.value.message)
+        assertEquals(LocalTime(8, 0), graph.settings.current().quietEnd)
 
         vm.setQuietEnd("0700")
-        vm.saveQuietHours()
         assertEquals("Horário de silêncio salvo.", vm.state.value.message)
         assertEquals(LocalTime(23, 0), graph.settings.current().quietStart)
         assertEquals(LocalTime(7, 0), graph.settings.current().quietEnd)
