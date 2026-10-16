@@ -61,4 +61,24 @@ class StepRepositoryTest {
         assertTrue(graph.steps.split(only, listOf(" ", "")).isEmpty())
         assertEquals(listOf("achar número"), graph.tasks.draftFor(taskId)!!.steps.map { it.title })
     }
+
+    @Test
+    fun breakDown_taskWithoutSteps_getsLightStepsInOrder() = runTest {
+        val taskId = graph.tasks.save(TaskDraft(null, "Arrumar o quarto"))
+
+        val created = graph.steps.breakDown(taskId, listOf(" juntar roupas ", "", "abrir a janela"))
+
+        val steps = graph.tasks.draftFor(taskId)!!.steps
+        assertEquals(listOf("juntar roupas", "abrir a janela"), steps.map { it.title })
+        assertEquals(created, steps.map { it.id })
+        assertTrue(graph.db.stepDao().forTask(taskId).all { it.energy == "low" })
+    }
+
+    @Test
+    fun breakDown_taskThatAlreadyHasSteps_changesNothing() = runTest {
+        val taskId = graph.tasks.save(TaskDraft(null, "Ligar", steps = listOf(step("achar número"))))
+
+        assertTrue(graph.steps.breakDown(taskId, listOf("outro")).isEmpty())
+        assertEquals(listOf("achar número"), graph.tasks.draftFor(taskId)!!.steps.map { it.title })
+    }
 }

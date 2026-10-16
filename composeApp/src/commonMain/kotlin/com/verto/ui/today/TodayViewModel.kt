@@ -173,8 +173,14 @@ class TodayViewModel(
         }
     }
 
-    fun splitStep(stepId: String, titles: List<String>) {
-        viewModelScope.launch { steps.split(stepId, titles) }
+    fun splitItem(item: TunnelItem, titles: List<String>) {
+        viewModelScope.launch {
+            val stepId = item.stepId()
+            when {
+                stepId != null -> steps.split(stepId, titles)
+                item is TunnelItem.TaskStep -> steps.breakDown(item.task.id, titles)
+            }
+        }
     }
 
     private fun dayOf(instant: Instant): LocalDate = LogicalDay.of(instant, zones.current(), settings.current().dayStartsAt)

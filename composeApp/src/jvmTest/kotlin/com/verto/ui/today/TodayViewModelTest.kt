@@ -207,9 +207,20 @@ class TodayViewModelTest : ViewModelTest() {
         val vm = viewModel()
         val item = vm.content { it.tunnel.isNotEmpty() }.tunnel.single() as TunnelItem.TaskStep
 
-        vm.splitStep(item.step!!.id, listOf("abrir o site", "baixar o programa"))
+        vm.splitItem(item, listOf("abrir o site", "baixar o programa"))
 
         vm.content { (it.tunnel.firstOrNull() as? TunnelItem.TaskStep)?.step?.title == "abrir o site" }
+    }
+
+    @Test
+    fun splitItem_taskWithoutSteps_showsTheFirstPiece() = runTest {
+        graph.tasks.save(TaskDraft(null, "Arrumar o quarto", pinnedToToday = true))
+        val vm = viewModel()
+        val item = vm.content { it.tunnel.isNotEmpty() }.tunnel.single()
+
+        vm.splitItem(item, listOf("juntar roupas", "abrir a janela"))
+
+        vm.content { (it.tunnel.firstOrNull() as? TunnelItem.TaskStep)?.step?.title == "juntar roupas" }
     }
 
     @Test

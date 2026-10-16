@@ -60,7 +60,7 @@ internal fun TunnelOverlay(
     canSkip: Boolean,
     onDone: (TunnelItem) -> Unit,
     onOther: () -> Unit,
-    onSplit: (stepId: String, titles: List<String>) -> Unit,
+    onSplit: (TunnelItem, List<String>) -> Unit,
     onExit: () -> Unit,
 ) {
     Dialog(onDismissRequest = onExit, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -99,21 +99,18 @@ internal fun TunnelOverlay(
                         }
                     }
                 }
-                val stepId = item.stepId()
-                if (splitting && stepId != null) {
+                if (splitting) {
                     SplitForm(
                         onCancel = { splitting = false },
                         onConfirm = { titles ->
-                            onSplit(stepId, titles)
+                            onSplit(item, titles)
                             splitting = false
                         },
                     )
                 } else {
                     Button(onClick = { onDone(item) }, modifier = Modifier.fillMaxWidth()) { Text("Feito") }
                     OutlinedButton(onClick = onOther, enabled = canSkip, modifier = Modifier.fillMaxWidth()) { Text("Outro") }
-                    if (stepId != null) {
-                        TextButton(onClick = { splitting = true }) { Text("Tá grande demais") }
-                    }
+                    TextButton(onClick = { splitting = true }) { Text("Tá grande demais") }
                     TextButton(onClick = onExit) { Text("Sair") }
                 }
             }

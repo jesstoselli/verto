@@ -50,4 +50,28 @@ class StepRepository(
             created.map { it.id }
         }
     }
+
+    /** "Tá grande demais" on a task with no steps yet: the pieces become its first steps. */
+    suspend fun breakDown(taskId: String, titles: List<String>): List<String> {
+        val pieces = titles.map { it.trim() }.filter { it.isNotEmpty() }
+        if (pieces.isEmpty()) return emptyList()
+        val nowMs = clock.now().toEpochMilliseconds()
+        return store.write {
+            if (stepDao.forTask(taskId).any { it.deletedAt == null }) return@write emptyList()
+            pieces.mapIndexed { index, title ->
+                StepEntity(
+                    id = ids.newId(),
+                    taskId = taskId,
+                    routineId = null,
+                    plan = null,
+                    order = index,
+                    title = title,
+                    energy = StepEnergy.Low.wire(),
+                    doneAt = null,
+                    updatedAt = nowMs,
+                    deletedAt = null,
+                ).also { put(it) }.id
+            }
+        }
+    }
 }

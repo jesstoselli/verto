@@ -102,7 +102,7 @@ fun TodayScreen(onOpenTask: (String) -> Unit, viewModel: TodayViewModel = koinVi
             canSkip = content.canSkipTunnel,
             onDone = viewModel::tunnelDone,
             onOther = viewModel::tunnelOther,
-            onSplit = viewModel::splitStep,
+            onSplit = viewModel::splitItem,
             onExit = { tunnelOpen = false },
         )
     }
