@@ -8,6 +8,9 @@ import com.verto.data.repository.TaskDraft
 import com.verto.domain.model.StepEnergy
 import com.verto.ui.TestZone
 import com.verto.ui.ViewModelTest
+import com.verto.ui.uiAt
+import androidx.lifecycle.SavedStateHandle
+import kotlinx.datetime.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DayOfWeek
@@ -17,7 +20,8 @@ import kotlin.test.assertEquals
 
 class PlanViewModelTest : ViewModelTest() {
 
-    private fun viewModel() = PlanViewModel(graph.tasks, graph.routines, graph.ticker, ZoneProvider { TestZone }, graph.settings)
+    private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) =
+        PlanViewModel(graph.tasks, graph.routines, graph.ticker, ZoneProvider { TestZone }, graph.settings, saved)
 
     private suspend fun oneOfEach() {
         graph.tasks.save(TaskDraft(null, "Comprar ração"))
@@ -40,6 +44,26 @@ class PlanViewModelTest : ViewModelTest() {
     fun initialTab_isTasks() = runTest {
         // Wait for a state built from the database: ending on the initial value leaves queries running at tearDown.
         assertEquals(PlanTab.Tasks, viewModel().state.first { it.today != null }.selectedTab)
+    }
+
+    @Test
+    fun selectedTab_survivesTheProcessDying() = runTest {
+        val saved = SavedStateHandle()
+        viewModel(saved).selectTab(PlanTab.Anchors)
+
+        assertEquals(PlanTab.Anchors, viewModel(saved).state.first { it.today != null }.selectedTab)
+    }
+
+    @Test
+    fun changedDayStart_showsOnResumeWithoutWaitingForTheClock() = runTest {
+        graph.advanceTo(uiAt(16, 3))
+        val vm = viewModel()
+        vm.state.first { it.today == LocalDate(2026, 10, 15) }
+
+        graph.settings.update { it.copy(dayStartsAt = LocalTime(0, 0)) }
+        vm.onResume()
+
+        vm.state.first { it.today == LocalDate(2026, 10, 16) }
     }
 
     @Test

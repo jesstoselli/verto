@@ -47,6 +47,7 @@ import com.verto.ui.theme.AnchorAccent
 import com.verto.ui.theme.RoutineAccent
 import com.verto.ui.theme.TaskAccent
 import kotlinx.datetime.LocalDate
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -58,6 +59,10 @@ fun PlanScreen(
     viewModel: PlanViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onResume()
+        onPauseOrDispose { }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().statusBarsPadding(),

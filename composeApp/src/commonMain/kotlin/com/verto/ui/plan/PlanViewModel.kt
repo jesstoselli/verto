@@ -1,5 +1,6 @@
 package com.verto.ui.plan
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.verto.data.ZoneProvider
@@ -44,17 +45,23 @@ class PlanViewModel(
     ticker: Ticker,
     zones: ZoneProvider,
     settings: SettingsSource,
+    private val saved: SavedStateHandle,
 ) : ViewModel() {
 
     private val showDone = MutableStateFlow(false)
-    private val selectedTab = MutableStateFlow(PlanTab.Tasks)
+    private val selectedTab = saved.getStateFlow(TAB_KEY, PlanTab.Tasks.name)
+        .map { name -> PlanTab.entries.firstOrNull { it.name == name } ?: PlanTab.Tasks }
+
+    // Settings are read, not observed: a resume re-reads them so a new day start shows at once.
+    private val resumes = MutableStateFlow(0)
 
     val state: StateFlow<PlanUiState> = combine(
         tasks.observeTasks(),
         routines.observeRoutines(),
         routines.observeAnchors(),
         combine(showDone, selectedTab, ::Pair),
-        ticker.ticks().map { LogicalDay.of(it, zones.current(), settings.current().dayStartsAt) }.distinctUntilChanged(),
+        combine(ticker.ticks(), resumes) { now, _ -> LogicalDay.of(now, zones.current(), settings.current().dayStartsAt) }
+            .distinctUntilChanged(),
     ) { taskList, routineList, anchors, (show, tab), today ->
         val anchorNames = anchors.associate { it.id to it.name }
         PlanUiState(
@@ -74,10 +81,18 @@ class PlanViewModel(
     }
 
     fun selectTab(tab: PlanTab) {
-        selectedTab.value = tab
+        saved[TAB_KEY] = tab.name
+    }
+
+    fun onResume() {
+        resumes.update { it + 1 }
     }
 
     fun toggleShowDone() {
         showDone.update { !it }
+    }
+
+    private companion object {
+        const val TAB_KEY = "plan_tab"
     }
 }

@@ -1,6 +1,6 @@
 package com.verto.ui.plan
 
-/** The lenses inside Trajeto. Presentation only: nothing about the choice is stored. */
+/** The lenses inside Trajeto. Presentation only: the choice outlives the process, never syncs. */
 enum class PlanTab(val label: String) {
     Tasks("Tarefas"),
     Routines("Rotinas"),
