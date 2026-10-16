@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.verto.data.ZoneProvider
 import com.verto.data.remote.AccountState
 import com.verto.data.remote.AuthSession
+import com.verto.data.remote.ServerException
 import com.verto.data.remote.UnauthorizedException
 import com.verto.data.sync.SyncScheduler
 import kotlinx.coroutines.CancellationException
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.io.IOException
 import kotlin.time.Clock
 
 data class AccountForm(
@@ -74,8 +76,16 @@ class AccountViewModel(
                 throw e
             } catch (_: UnauthorizedException) {
                 "E-mail ou senha não conferem."
-            } catch (_: Exception) {
+            } catch (e: ServerException) {
+                when {
+                    e.status == 429 -> "Muitas tentativas seguidas. Espera um minutinho e tenta de novo."
+                    e.status >= 500 -> "O servidor do Verto tá com problema agora. Tenta de novo daqui a pouco."
+                    else -> "Algo deu errado ao entrar. Tenta de novo daqui a pouco."
+                }
+            } catch (_: IOException) {
                 "Sem conexão agora. Tenta de novo daqui a pouco."
+            } catch (_: Exception) {
+                "Algo deu errado ao entrar. Tenta de novo daqui a pouco."
             }
             form.update {
                 if (message == null) AccountForm() else it.copy(busy = false, message = message)

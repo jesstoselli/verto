@@ -43,6 +43,9 @@ class AccountViewModelTest : ViewModelTest() {
                 HttpStatusCode.Unauthorized,
                 headersOf(HttpHeaders.ContentType, "application/json"),
             )
+            "down" -> respond("""{"error":"unavailable"}""", HttpStatusCode.ServiceUnavailable, headersOf(HttpHeaders.ContentType, "application/json"))
+            "busy" -> respond("""{"error":"too_many_requests"}""", HttpStatusCode.TooManyRequests, headersOf(HttpHeaders.ContentType, "application/json"))
+            "garbled" -> respond("<html>oops</html>", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
             else -> throw IOException("sem rede")
         }
     }
@@ -98,6 +101,30 @@ class AccountViewModelTest : ViewModelTest() {
         val state = vm.state.first { it.message != null }
         assertEquals("Sem conexão agora. Tenta de novo daqui a pouco.", state.message)
         assertEquals("jess@verto.app", state.email)
+    }
+
+    private suspend fun messageFor(answer: String): String? {
+        this.answer = answer
+        val vm = viewModel()
+        vm.setEmail("jess@verto.app")
+        vm.setPassword("segredo")
+        vm.login()
+        return vm.state.first { it.message != null }.message
+    }
+
+    @Test
+    fun serverDown_isNotBlamedOnTheConnection() = runTest {
+        assertEquals("O servidor do Verto tá com problema agora. Tenta de novo daqui a pouco.", messageFor("down"))
+    }
+
+    @Test
+    fun tooManyTries_asksForAPause() = runTest {
+        assertEquals("Muitas tentativas seguidas. Espera um minutinho e tenta de novo.", messageFor("busy"))
+    }
+
+    @Test
+    fun unreadableAnswer_isNotBlamedOnTheConnection() = runTest {
+        assertEquals("Algo deu errado ao entrar. Tenta de novo daqui a pouco.", messageFor("garbled"))
     }
 
     @Test
