@@ -42,6 +42,9 @@ fun dayHeader(date: LocalDate, today: LocalDate): DayHeader {
     }
 }
 
+fun missedLabel(missed: LocalDate, today: LocalDate): String =
+    "${dayHeader(missed, today).name.lowercase()} passou"
+
 fun dateChoices(today: LocalDate): List<DateChoice> {
     val weekdays = (2..6).map {
         val date = today.plus(it, DateTimeUnit.DAY)

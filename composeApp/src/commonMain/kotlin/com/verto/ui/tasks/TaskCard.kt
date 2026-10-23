@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.verto.domain.rules.TaskItem
+import kotlinx.datetime.LocalDate
 import com.verto.ui.common.FoldedSurface
 import com.verto.ui.theme.OnUrgentCoral
 import com.verto.ui.theme.OnUrgentCoralLight
@@ -67,6 +69,7 @@ fun TaskCard(
     item: TaskItem,
     expanded: Boolean,
     overdue: Boolean,
+    today: LocalDate?,
     onOpen: () -> Unit,
     onToggleExpanded: () -> Unit,
     onComplete: (Boolean) -> Unit,
@@ -106,14 +109,42 @@ fun TaskCard(
                             .clickable(onClickLabel = "Editar tarefa", onClick = onOpen)
                             .padding(vertical = 12.dp),
                     ) {
-                        Text(
-                            task.title,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyLarge,
-                            textDecoration = if (done) TextDecoration.LineThrough else null,
-                            color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                task.title,
+                                modifier = Modifier.weight(1f, fill = false),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyLarge,
+                                textDecoration = if (done) TextDecoration.LineThrough else null,
+                                color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (task.seriesId != null) {
+                                Icon(
+                                    Icons.Filled.Refresh,
+                                    contentDescription = "Repete toda semana",
+                                    modifier = Modifier.padding(start = 6.dp).size(14.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        // Without today the label can't be worded, and a wrong day name would be worse than none.
+                        if (item.missed != null && today != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    SadBetta,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    missedLabel(item.missed!!, today),
+                                    modifier = Modifier.padding(start = 4.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                         stepsLine(item)?.let {
                             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

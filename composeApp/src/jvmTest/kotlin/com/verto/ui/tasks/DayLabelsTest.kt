@@ -48,4 +48,11 @@ class DayLabelsTest {
         assertEquals("📅 Data…", pickLabel(null))
         assertEquals("📅 4/11", pickLabel(LocalDate(2026, 11, 4)))
     }
+
+    @Test
+    fun missedLabel_matchesTheHeaderNames() {
+        assertEquals("ontem passou", missedLabel(LocalDate(2026, 10, 22), today))
+        assertEquals("terça passou", missedLabel(LocalDate(2026, 10, 20), today))
+        assertEquals("10 de outubro passou", missedLabel(LocalDate(2026, 10, 10), today))
+    }
 }
