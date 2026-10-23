@@ -43,4 +43,5 @@ fun task(
     dueDate: LocalDate? = null,
     dueKind: DueKind? = null,
     doneAt: Instant? = null,
-) = Task(id, id, null, dueDate, dueKind, pinned, doneAt)
+    position: Int = 0,
+) = Task(id, id, null, dueDate, dueKind, pinned, doneAt, position = position)

@@ -1,0 +1,124 @@
+package com.verto.domain.rules
+
+import com.verto.domain.FourAm
+import com.verto.domain.SaoPaulo
+import com.verto.domain.at
+import com.verto.domain.task
+import com.verto.domain.taskStep
+import kotlinx.datetime.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class TaskListRulesTest {
+
+    private fun d(day: Int) = LocalDate(2026, 10, day)
+
+    private fun build(
+        tasks: List<com.verto.domain.model.Task>,
+        steps: List<com.verto.domain.model.Step> = emptyList(),
+        now: kotlin.time.Instant = at(15, 12),
+    ) = TaskListRules.build(tasks, steps, now, SaoPaulo, FourAm)
+
+    @Test
+    fun emptyWeek_isStillShown() {
+        val list = build(emptyList())
+        assertEquals((15..21).map(::d), list.days.map { it.date })
+        assertEquals(0, list.todayIndex)
+        assertEquals(0, list.overdueCount)
+        assertTrue(list.days.none { it.overdue })
+    }
+
+    @Test
+    fun pastDays_onlyWithPending() {
+        val list = build(
+            listOf(
+                task("a", dueDate = d(13)),
+                task("b", dueDate = d(12), doneAt = at(13, 10)),
+            ),
+        )
+        assertEquals(d(13), list.days.first().date)
+        assertTrue(list.days.first().overdue)
+        assertEquals(1, list.days.count { it.overdue })
+        assertEquals(1, list.overdueCount)
+        assertEquals(1, list.todayIndex)
+        assertEquals(d(15), list.days[list.todayIndex].date)
+    }
+
+    @Test
+    fun doneToday_staysUntilTheTurn() {
+        val tasks = listOf(task("a", dueDate = d(15), doneAt = at(15, 10)))
+        val sameDay = build(tasks, now = at(15, 20))
+        assertEquals(listOf("a"), sameDay.days[sameDay.todayIndex].items.map { it.task.id })
+        val afterTurn = build(tasks, now = at(16, 4, 1))
+        assertTrue(afterTurn.days.flatMap { it.items }.isEmpty())
+    }
+
+    @Test
+    fun farDates_onlyWhenUsed() {
+        val list = build(listOf(task("a", dueDate = LocalDate(2026, 11, 4))))
+        val dates = list.days.map { it.date }
+        assertTrue(LocalDate(2026, 11, 4) in dates)
+        assertFalse(d(25) in dates)
+    }
+
+    @Test
+    fun orderedByPosition() {
+        val list = build(
+            listOf(
+                task("c", dueDate = d(15), position = 2),
+                task("b", dueDate = d(15), position = 1),
+                task("a", dueDate = d(15), position = 1),
+            ),
+        )
+        assertEquals(listOf("a", "b", "c"), list.days[0].items.map { it.task.id })
+    }
+
+    @Test
+    fun someday_isSeparate() {
+        val list = build(
+            listOf(
+                task("a", dueDate = null, position = 1),
+                task("b", dueDate = null, position = 0),
+                task("done-old", dueDate = null, doneAt = at(10, 9)),
+                task("done-today", dueDate = null, doneAt = at(15, 9)),
+            ),
+        )
+        assertEquals(listOf("b", "done-today", "a"), list.someday.map { it.task.id })
+        assertTrue(list.days.flatMap { it.items }.isEmpty())
+    }
+
+    @Test
+    fun progress_followsSteps() {
+        val steps = listOf(
+            taskStep("s1", "a", order = 2, doneAt = at(15, 9)),
+            taskStep("s2", "a", order = 0),
+            taskStep("s3", "a", order = 1),
+            taskStep("s4", "a", order = 3),
+            taskStep("other", "z"),
+        )
+        val list = build(
+            listOf(
+                task("a", dueDate = d(15)),
+                task("b", dueDate = d(15)),
+                task("c", dueDate = d(15), doneAt = at(15, 9)),
+            ),
+            steps,
+        )
+        val items = list.days[0].items.associateBy { it.task.id }
+        assertEquals(0.25f, items.getValue("a").progress)
+        assertEquals(3, items.getValue("a").stepsLeft)
+        assertEquals(listOf("s2", "s3", "s1", "s4"), items.getValue("a").steps.map { it.id })
+        assertEquals(0f, items.getValue("b").progress)
+        assertEquals(1f, items.getValue("c").progress)
+    }
+
+    @Test
+    fun beforeDayStart_todayIsStillYesterday() {
+        val list = build(listOf(task("a", dueDate = d(15))), now = at(16, 1))
+        assertEquals(d(15), list.days[list.todayIndex].date)
+        assertEquals(0, list.overdueCount)
+        assertEquals(0, list.todayIndex)
+    }
+}
