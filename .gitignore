@@ -20,3 +20,6 @@ local.properties
 .superpowers/
 .worktrees/
 .idea/
+
+# JVM crash logs
+hs_err_pid*.log

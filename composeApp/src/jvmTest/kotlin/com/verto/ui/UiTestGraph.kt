@@ -18,7 +18,9 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -78,7 +80,8 @@ abstract class ViewModelTest {
 
     @AfterTest
     fun tearDown() {
-        created.forEach { it.viewModelScope.cancel() }
+        // Joined, not just cancelled: a write still running on Room's thread would hit a closed native DB.
+        runBlocking { created.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
         Dispatchers.resetMain()
         graph.db.close()
     }
