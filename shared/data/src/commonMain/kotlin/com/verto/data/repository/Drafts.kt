@@ -10,13 +10,14 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
-data class StepDraft(val id: String?, val title: String, val energy: StepEnergy)
+data class StepDraft(val id: String?, val title: String, val energy: StepEnergy = StepEnergy.Low)
 
 data class TaskDraft(
     val id: String?,
     val title: String,
     val notes: String? = null,
     val dueDate: LocalDate? = null,
+    val urgent: Boolean = false,
     val dueKind: DueKind? = null,
     val pinnedToToday: Boolean = false,
     val steps: List<StepDraft> = emptyList(),

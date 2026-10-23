@@ -38,6 +38,7 @@ class TaskRepository(
             title = row.title,
             notes = row.notes,
             dueDate = row.dueDate?.let { LocalDate.parse(it) },
+            urgent = row.urgent,
             dueKind = row.dueKind?.toEnum<DueKind>(),
             pinnedToToday = row.pinnedToToday,
             steps = stepDao.forTask(id).map { StepDraft(it.id, it.title, it.energy.toEnum()) },
@@ -53,10 +54,11 @@ class TaskRepository(
         store.write {
             val existing = taskDao.get(id)
             val current = stepDao.forTask(id)
-            val kept = draft.steps.mapNotNull { it.id }.toSet()
+            val draftSteps = draft.steps.filter { it.title.isNotBlank() }
+            val kept = draftSteps.mapNotNull { it.id }.toSet()
             current.filter { it.id !in kept }.forEach { put(it.copy(deletedAt = nowMs, updatedAt = nowMs)) }
 
-            val steps = draft.steps.mapIndexed { index, step ->
+            val steps = draftSteps.mapIndexed { index, step ->
                 StepEntity(
                     id = step.id ?: ids.newId(),
                     taskId = id,
@@ -72,6 +74,13 @@ class TaskRepository(
             }
             steps.forEach { put(it) }
 
+            val dueDate = draft.dueDate
+            // A day change (or a new task) joins the end of that day; otherwise the user's order stays.
+            val position = if (existing == null || existing.dueDate != dueDate?.toString()) {
+                (taskDao.maxPositionOn(dueDate?.toString(), id)?.plus(1)) ?: 0
+            } else {
+                existing.position
+            }
             val task = Task(
                 id = id,
                 title = draft.title.trim(),
@@ -80,10 +89,12 @@ class TaskRepository(
                 dueKind = draft.dueKind?.takeIf { draft.dueDate != null },
                 pinnedToToday = draft.pinnedToToday,
                 doneAt = existing?.doneAt?.let { Instant.fromEpochMilliseconds(it) },
+                urgent = draft.urgent,
+                position = position,
             )
             // Only a change to the step list re-derives doneAt; otherwise a "Concluir" or "Reabrir" tapped
             // in the editor would be undone by the "Salvar" that follows it.
-            val stepsChanged = draft.steps.any { it.id == null } || current.any { it.id !in kept }
+            val stepsChanged = draftSteps.any { it.id == null } || current.any { it.id !in kept }
             val doneAt = if (stepsChanged) TaskRules.doneAtAfterStepChange(task, steps.map { it.toDomain() }, now) else task.doneAt
             put(task.copy(doneAt = doneAt).toEntity(nowMs))
         }
@@ -92,9 +103,27 @@ class TaskRepository(
 
     suspend fun setPinned(id: String, pinned: Boolean) = update(id) { it.copy(pinnedToToday = pinned) }
 
+    /** Finishing checks every open step, so the list never shows a done task with unchecked steps. */
     suspend fun setDone(id: String, done: Boolean) {
         val nowMs = clock.now().toEpochMilliseconds()
-        update(id) { it.copy(doneAt = if (done) it.doneAt ?: nowMs else null) }
+        store.write {
+            val row = taskDao.get(id) ?: return@write
+            put(row.copy(doneAt = if (done) row.doneAt ?: nowMs else null, updatedAt = nowMs))
+            if (done) {
+                stepDao.forTask(id).filter { it.doneAt == null }.forEach { put(it.copy(doneAt = nowMs, updatedAt = nowMs)) }
+            }
+        }
+    }
+
+    /** Persists the visual order of one group; rows already in place are not rewritten, so sync stays small. */
+    suspend fun reorder(orderedIds: List<String>) {
+        val nowMs = clock.now().toEpochMilliseconds()
+        store.write {
+            orderedIds.forEachIndexed { index, id ->
+                val row = taskDao.get(id) ?: return@forEachIndexed
+                if (row.position != index) put(row.copy(position = index, updatedAt = nowMs))
+            }
+        }
     }
 
     suspend fun toggleStep(stepId: String) = setStep(stepId, checkOnly = false)

@@ -106,4 +106,94 @@ class TaskRepositoryTest {
 
         assertNull(task(id).doneAt)
     }
+
+    private val oct16 = LocalDate(2026, 10, 16)
+    private val oct17 = LocalDate(2026, 10, 17)
+
+    private suspend fun position(id: String) = task(id).position
+
+    @Test
+    fun save_newTask_goesToTheEndOfItsDay() = runTest {
+        val ids = listOf("a", "b", "c").map { tasks.save(TaskDraft(null, it, dueDate = oct16)) }
+
+        assertEquals(listOf(0, 1, 2), ids.map { position(it) })
+    }
+
+    @Test
+    fun save_sameDate_keepsPosition() = runTest {
+        val a = tasks.save(TaskDraft(null, "a", dueDate = oct16))
+        val b = tasks.save(TaskDraft(null, "b", dueDate = oct16))
+        tasks.reorder(listOf(b, a))
+
+        tasks.save(tasks.draftFor(a)!!.copy(title = "a2"))
+
+        assertEquals(1, position(a))
+    }
+
+    @Test
+    fun save_newDate_goesToTheEndOfThatDay() = runTest {
+        val a = tasks.save(TaskDraft(null, "a", dueDate = oct16))
+        tasks.save(TaskDraft(null, "x", dueDate = oct17))
+        tasks.save(TaskDraft(null, "y", dueDate = oct17))
+
+        tasks.save(tasks.draftFor(a)!!.copy(dueDate = oct17))
+
+        assertEquals(2, position(a))
+    }
+
+    @Test
+    fun save_noDate_ordersSemPressaSeparately() = runTest {
+        tasks.save(TaskDraft(null, "dated", dueDate = oct16))
+        val a = tasks.save(TaskDraft(null, "a"))
+        val b = tasks.save(TaskDraft(null, "b"))
+
+        assertEquals(listOf(0, 1), listOf(position(a), position(b)))
+    }
+
+    @Test
+    fun save_persistsUrgent_andDraftReturnsIt() = runTest {
+        val id = tasks.save(TaskDraft(null, "a", urgent = true))
+
+        assertTrue(task(id).urgent)
+        assertTrue(tasks.draftFor(id)!!.urgent)
+    }
+
+    @Test
+    fun reorder_writesOnlyWhatMoved() = runTest {
+        val (a, b, c) = listOf("a", "b", "c").map { tasks.save(TaskDraft(null, it, dueDate = oct16)) }
+        val outbox = graph.db.outboxDao()
+        outbox.deleteSent(outbox.all().map { it.seq })
+
+        tasks.reorder(listOf(a, c, b))
+
+        assertEquals(setOf(b, c), outbox.all().map { it.entityId }.toSet())
+    }
+
+    @Test
+    fun setDone_checksEveryStep() = runTest {
+        val id = tasks.save(TaskDraft(null, "IR", steps = listOf(step("abrir"), step("enviar"))))
+
+        tasks.setDone(id, true)
+
+        assertNotNull(task(id).doneAt)
+        assertTrue(tasks.observeAllSteps().first().all { it.doneAt != null })
+    }
+
+    @Test
+    fun setDone_false_keepsSteps() = runTest {
+        val id = tasks.save(TaskDraft(null, "IR", steps = listOf(step("abrir"), step("enviar"))))
+        tasks.setDone(id, true)
+
+        tasks.setDone(id, false)
+
+        assertNull(task(id).doneAt)
+        assertTrue(tasks.observeAllSteps().first().all { it.doneAt != null })
+    }
+
+    @Test
+    fun save_dropsBlankSteps() = runTest {
+        val id = tasks.save(TaskDraft(null, "a", steps = listOf(step("separar"), step(" "), step(""))))
+
+        assertEquals(listOf("separar"), tasks.draftFor(id)!!.steps.map { it.title })
+    }
 }
