@@ -8,15 +8,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -41,10 +44,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -55,7 +60,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.verto.domain.rules.DaySection
 import com.verto.domain.rules.TaskItem
 import com.verto.domain.rules.TaskList
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.LocalDate
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -79,6 +87,21 @@ private sealed interface DayRow {
 
 private fun groupOf(date: LocalDate) = "day-$date"
 private const val SOMEDAY_GROUP = "someday"
+private const val TAIL_KEY = "tail-space"
+
+private fun headerIndexIn(rows: List<DayRow>, section: Int) =
+    rows.indexOfFirst { it is DayRow.Header && it.section == section }.coerceAtLeast(0)
+
+/**
+ * Room the list end lacks for the row at [from] to reach the top; a week shorter than the screen
+ * would otherwise stop short of today's header. Null while part of that stretch is off screen.
+ */
+private fun tailSpaceNeeded(info: LazyListLayoutInfo, rows: List<DayRow>, from: Int): Int? {
+    if (rows.isEmpty()) return null
+    val tail = info.visibleItemsInfo.filter { it.index in from until rows.size }
+    if (tail.size != rows.size - from) return null
+    return (info.viewportSize.height - info.afterContentPadding - tail.sumOf { it.size }).coerceAtLeast(0)
+}
 
 private fun dayRows(list: TaskList, reorder: ReorderState): List<DayRow> = buildList {
     list.days.forEachIndexed { index, day ->
@@ -110,15 +133,47 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
 
     val rows = remember(list, daysReorder.snapshot) { list?.let { dayRows(it, daysReorder) }.orEmpty() }
     val today = list?.days?.getOrNull(list.todayIndex)?.date
+    // The row at the top edge, not firstVisibleItemIndex: that one may be a card hidden under a pinned header.
     val topDate by remember(rows) {
-        derivedStateOf { rows.getOrNull(daysState.firstVisibleItemIndex)?.let { list?.days?.getOrNull(it.section)?.date } }
+        derivedStateOf {
+            daysState.layoutInfo.visibleItemsInfo
+                .filter { it.offset >= 0 }
+                .sortedBy { it.offset }
+                .firstNotNullOfOrNull { rows.getOrNull(it.index) }
+                ?.let { list?.days?.getOrNull(it.section)?.date }
+        }
     }
-    fun headerIndex(section: Int) = rows.indexOfFirst { it is DayRow.Header && it.section == section }.coerceAtLeast(0)
+    val currentRows by rememberUpdatedState(rows)
+    val todayHeader by rememberUpdatedState(list?.let { headerIndexIn(rows, it.todayIndex) })
+
+    var tailSpace by remember { mutableIntStateOf(0) }
+    LaunchedEffect(daysState) {
+        snapshotFlow { todayHeader?.let { tailSpaceNeeded(daysState.layoutInfo, currentRows, it) } }
+            .filterNotNull()
+            .collect { tailSpace = it }
+    }
+
+    suspend fun scrollDaysToToday(animated: Boolean) {
+        // Rows composed in this pass are not laid out yet; scrolling now would land on the old, shorter list.
+        snapshotFlow { currentRows.isNotEmpty() && daysState.layoutInfo.totalItemsCount > currentRows.size }.first { it }
+        val target = todayHeader ?: return
+        if (animated) daysState.animateScrollToItem(target) else daysState.scrollToItem(target)
+        if (daysState.firstVisibleItemIndex == target && daysState.firstVisibleItemScrollOffset == 0) return
+        // Stopped short: the tail spacer grows from the layout this scroll produced, so go again once it has.
+        withTimeoutOrNull(1_000) {
+            snapshotFlow {
+                val info = daysState.layoutInfo
+                val need = tailSpaceNeeded(info, currentRows, target)
+                need != null && info.visibleItemsInfo.any { it.key == TAIL_KEY && it.size == need }
+            }.first { it }
+        }
+        if (animated) daysState.animateScrollToItem(target) else daysState.scrollToItem(target)
+    }
 
     var scrolledToToday by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(list != null) {
         if (list != null && !scrolledToToday) {
-            daysState.scrollToItem(headerIndex(list.todayIndex))
+            scrollDaysToToday(animated = false)
             scrolledToToday = true
         }
     }
@@ -158,7 +213,7 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
                     badge = list?.overdueCount ?: 0,
                     onClick = {
                         if (state.tab == TasksTab.Days) {
-                            list?.let { scope.launch { daysState.animateScrollToItem(headerIndex(it.todayIndex)) } }
+                            scope.launch { scrollDaysToToday(animated = true) }
                         } else {
                             viewModel.selectTab(TasksTab.Days)
                         }
@@ -211,6 +266,11 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
                                     onOpen = { openSheet(row.item.task.id, null) },
                                 )
                             }
+                        }
+                    }
+                    if (rows.isNotEmpty()) {
+                        item(key = TAIL_KEY) {
+                            Spacer(Modifier.height(with(LocalDensity.current) { tailSpace.toDp() }))
                         }
                     }
                 }
