@@ -69,24 +69,56 @@ class SeriesRepository(
         require(days.isNotEmpty()) { "A series needs at least one weekday" }
         val id = ids.newId()
         val nowMs = clock.now().toEpochMilliseconds()
+        store.write { newSeries(id, draft, days, start, nowMs) }
+        ensureOccurrences(today)
+        return id
+    }
+
+    private suspend fun WriteScope.newSeries(id: String, draft: TaskDraft, days: Set<DayOfWeek>, start: LocalDate, nowMs: Long) {
+        put(
+            TaskEntity(
+                id = id,
+                title = draft.title.trim(),
+                notes = draft.notes.cleaned(),
+                dueDate = null,
+                dueKind = null,
+                pinnedToToday = false,
+                doneAt = null,
+                updatedAt = nowMs,
+                deletedAt = null,
+                urgent = draft.urgent,
+                repeatDays = days.encoded(),
+                seriesStart = start.toString(),
+            ),
+        )
+        mergeSteps(id, draft.stepTitles(), nowMs)
+    }
+
+    /**
+     * A plain task turned weekly becomes the occurrence of its (earliest picked) day, keeping its id, steps
+     * and done state; one transaction, so a failed save leaves no half-made series to duplicate on retry.
+     * That day's generated id gets a tombstone so no twin appears. It is queued, unlike a generated row:
+     * another phone generates that id too, and only the pulled tombstone stops it there.
+     */
+    suspend fun convertToSeries(taskId: String, draft: TaskDraft, days: Set<DayOfWeek>, start: LocalDate, today: LocalDate): String {
+        require(draft.title.isNotBlank()) { "A task needs a title" }
+        require(days.isNotEmpty()) { "A series needs at least one weekday" }
+        val id = ids.newId()
+        val now = clock.now()
+        val nowMs = now.toEpochMilliseconds()
         store.write {
+            newSeries(id, draft, days, start, nowMs)
+            writeTask(taskDao, stepDao, ids, draft.copy(dueDate = start), taskId, now)
+            val task = taskDao.get(taskId) ?: return@write
+            put(task.copy(seriesId = id))
             put(
-                TaskEntity(
-                    id = id,
-                    title = draft.title.trim(),
-                    notes = draft.notes.cleaned(),
-                    dueDate = null,
-                    dueKind = null,
-                    pinnedToToday = false,
+                task.copy(
+                    id = DeterministicIds.of("occurrence", id, start.toString()),
                     doneAt = null,
-                    updatedAt = nowMs,
-                    deletedAt = null,
-                    urgent = draft.urgent,
-                    repeatDays = days.encoded(),
-                    seriesStart = start.toString(),
+                    deletedAt = nowMs,
+                    seriesId = id,
                 ),
             )
-            mergeSteps(id, draft.stepTitles(), nowMs)
         }
         ensureOccurrences(today)
         return id

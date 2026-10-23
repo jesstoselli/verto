@@ -355,6 +355,38 @@ class SeriesRepositoryTest {
     }
 
     @Test
+    fun convertToSeries_keepsProgress() = runTest {
+        val id = tasks.save(TaskDraft(null, "Academia", dueDate = oct(27), steps = listOf("alongar", "correr").map { StepDraft(null, it) }))
+        val stepIds = stepsOf(id).map { it.id }
+        tasks.toggleStep(stepIds.first())
+
+        val sid = series.convertToSeries(id, tasks.draftFor(id)!!.copy(title = "Academia cedo"), tueThu, start = oct(27), today = today)
+
+        val row = taskDao.get(id)!!
+        assertNull(row.deletedAt)
+        assertEquals(sid, row.seriesId)
+        assertEquals("Academia cedo", row.title)
+        assertEquals("2026-10-27", row.dueDate)
+        assertEquals(stepIds, stepsOf(id).map { it.id })
+        assertEquals(listOf(true, false), stepsOf(id).map { it.doneAt != null })
+        val record = taskDao.get(sid)!!
+        assertEquals("2,4", record.repeatDays)
+        assertEquals("2026-10-27", record.seriesStart)
+        assertEquals(listOf("alongar", "correr"), stepsOf(sid).map { it.title })
+        assertTrue(stepsOf(sid).all { it.doneAt == null })
+    }
+
+    @Test
+    fun convertToSeries_noTwinOnItsDate() = runTest {
+        val id = tasks.save(TaskDraft(null, "Academia", dueDate = oct(27)))
+
+        val sid = series.convertToSeries(id, tasks.draftFor(id)!!, tueThu, start = oct(27), today = today)
+        series.ensureOccurrences(today)
+
+        assertEquals(listOf(id, occurrenceId(sid, oct(29))), liveOccurrences(sid).map { it.id })
+    }
+
+    @Test
     fun saveCopies_makesIndependentTasks() = runTest {
         val ids = series.saveCopies(TaskDraft(null, "Feira", steps = listOf(StepDraft(null, "lista"))), setOf(oct(31), oct(24)))
 

@@ -359,4 +359,25 @@ class TaskSheetViewModelTest : ViewModelTest() {
         assertEquals(oct(19), detached.dueDate)
         assertEquals(listOf(monday), visible().map { it.id })
     }
+
+    @Test
+    fun weeklyCheck_onAPlainTask_keepsItAsItsOccurrence() = runTest {
+        val id = graph.tasks.save(TaskDraft(null, "Academia", dueDate = today, steps = listOf(StepDraft(null, "alongar"), StepDraft(null, "correr"))))
+        val stretch = graph.tasks.draftFor(id)!!.steps.first().id!!
+        graph.tasks.toggleStep(stretch)
+        val vm = viewModel(TaskSheetArgs(taskId = id, initialDate = null))
+        vm.state.first { it.title.isNotEmpty() }
+        vm.toggleDate(oct(19))
+        vm.setWeekly(true)
+
+        vm.save()
+
+        vm.state.first { it.saved }
+        val series = graph.tasks.observeTasks().first().single { it.isSeries }
+        val occurrences = visible().filter { it.seriesId == series.id }.sortedBy { it.dueDate }
+        assertEquals(listOf(today, oct(19)), occurrences.map { it.dueDate })
+        assertEquals(id, occurrences.first().id)
+        assertEquals(stretch, graph.tasks.draftFor(id)!!.steps.first().id)
+        assertTrue(graph.tasks.observeAllSteps().first().single { it.id == stretch }.doneAt != null)
+    }
 }

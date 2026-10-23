@@ -221,11 +221,9 @@ class TaskSheetViewModel(
                     series.saveCopies(copy, dates.drop(1).toSet())
                 }
             }
-            current.weekly -> {
-                series.createSeries(draft, weekdays, start = dates.first(), today = today)
-                // The series takes over this task's days, so keeping it would show that day twice.
-                args.taskId?.let { tasks.delete(it) }
-            }
+            current.weekly && occurrenceId != null ->
+                series.convertToSeries(occurrenceId, draft, weekdays, start = dates.first(), today = today)
+            current.weekly -> series.createSeries(draft, weekdays, start = dates.first(), today = today)
             dates.size > 1 -> series.saveCopies(draft, dates.toSet())
             else -> tasks.save(draft)
         }
