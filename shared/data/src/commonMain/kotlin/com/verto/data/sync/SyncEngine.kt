@@ -10,6 +10,7 @@ import com.verto.data.remote.VertoApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -33,6 +34,7 @@ class SyncEngine(
     private val api: VertoApi,
     private val session: AuthSession,
     private val clock: Clock,
+    private val today: () -> LocalDate,
     private val pushBatch: Int = 200,
     private val pullPage: Int = 500,
 ) {
@@ -73,7 +75,7 @@ class SyncEngine(
         var since = store.cursor()
         do {
             val page = session.authorized { token -> api.pull(token, since, pullPage) }
-            store.applyRemote(page.changes.map { it.toRemoteChange() }, page.cursor, clock.now().toEpochMilliseconds())
+            store.applyRemote(page.changes.map { it.toRemoteChange() }, page.cursor, clock.now().toEpochMilliseconds(), today())
             since = page.cursor
         } while (page.hasMore)
     }

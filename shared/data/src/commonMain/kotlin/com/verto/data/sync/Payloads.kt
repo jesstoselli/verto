@@ -31,11 +31,11 @@ internal data class InboxPayload(
 @Serializable
 internal data class TaskPayload(
     val title: String,
-    val notes: String?,
-    val dueDate: String?,
+    val notes: String? = null,
+    val dueDate: String? = null,
     val dueKind: String? = null,
     val pinnedToToday: Boolean = false,
-    val doneAt: String?,
+    val doneAt: String? = null,
     val updatedAt: String? = null,
     val urgent: Boolean = false,
     val position: Int? = null,

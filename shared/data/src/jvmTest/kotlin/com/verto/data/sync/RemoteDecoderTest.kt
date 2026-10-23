@@ -1,5 +1,6 @@
 package com.verto.data.sync
 
+import com.verto.data.Today
 import com.verto.data.db.InboxItemEntity
 import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
@@ -10,7 +11,7 @@ import kotlin.test.assertEquals
 class RemoteDecoderTest {
 
     private fun <T> roundTrip(type: String, id: String, payload: String, deletedAt: Long?): T {
-        val decoded = RemoteDecoder.decode(type, id, payload, deletedAt, receivedAt = 9_999)
+        val decoded = RemoteDecoder.decode(type, id, payload, deletedAt, receivedAt = 9_999, today = Today)
         @Suppress("UNCHECKED_CAST")
         return (decoded as Decoded.Row).entity as T
     }
@@ -27,13 +28,28 @@ class RemoteDecoderTest {
     }
 
     @Test
-    fun legacyTaskFields_areKeptOnRead() {
+    fun legacyPinnedRecord_landsOnToday() {
+        val task = roundTrip<TaskEntity>("task", "t", """{"title":"x","pinnedToToday":true}""", null)
+
+        assertEquals("2026-10-23", task.dueDate)
+        assertEquals(false, task.pinnedToToday)
+        assertEquals(Int.MAX_VALUE, task.position)
+    }
+
+    @Test
+    fun legacyPinnedRecordWithADate_landsOnToday() {
         val task = roundTrip<TaskEntity>(
-            "task", "t", """{"title":"IR","notes":null,"dueDate":"2026-10-20","dueKind":"hard","pinnedToToday":true,"doneAt":null}""", null,
+            "task", "t", """{"title":"IR","notes":null,"dueDate":"2026-11-20","dueKind":"hard","pinnedToToday":true,"doneAt":null}""", null,
         )
 
-        assertEquals("hard", task.dueKind)
-        assertEquals(true, task.pinnedToToday)
+        assertEquals("2026-10-23", task.dueDate)
+    }
+
+    @Test
+    fun legacyDatedRecord_keepsItsDate() {
+        val task = roundTrip<TaskEntity>("task", "t", """{"title":"IR","dueDate":"2026-10-20","dueKind":"hard"}""", null)
+
+        assertEquals("2026-10-20", task.dueDate)
     }
 
     @Test
@@ -56,18 +72,18 @@ class RemoteDecoderTest {
 
     @Test
     fun unknownTypeOrBrokenPayload_isUnreadable() {
-        assertEquals(Decoded.Unreadable, RemoteDecoder.decode("habit", "h", "{}", null, 0))
-        assertEquals(Decoded.Unreadable, RemoteDecoder.decode("task", "t", """{"title":42}""", null, 0))
+        assertEquals(Decoded.Unreadable, RemoteDecoder.decode("habit", "h", "{}", null, 0, Today))
+        assertEquals(Decoded.Unreadable, RemoteDecoder.decode("task", "t", """{"title":42}""", null, 0, Today))
     }
 
     @Test
     fun routineTypes_areIgnored() {
         listOf("anchor", "anchor_event", "routine", "routine_log", "day_energy").forEach { type ->
-            assertEquals(Decoded.Ignored, RemoteDecoder.decode(type, "x", "{}", null, 0), type)
-            assertEquals(Decoded.Ignored, RemoteDecoder.decode(type, "x", "{}", 5_000, 0), type)
+            assertEquals(Decoded.Ignored, RemoteDecoder.decode(type, "x", "{}", null, 0, Today), type)
+            assertEquals(Decoded.Ignored, RemoteDecoder.decode(type, "x", "{}", 5_000, 0, Today), type)
         }
         val routineStep = """{"taskId":null,"routineId":"r","plan":"a","order":0,"title":"alongar","energy":"low","doneAt":null}"""
-        assertEquals(Decoded.Ignored, RemoteDecoder.decode("step", "s", routineStep, null, 0))
+        assertEquals(Decoded.Ignored, RemoteDecoder.decode("step", "s", routineStep, null, 0, Today))
     }
 
     @Test

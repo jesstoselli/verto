@@ -7,9 +7,13 @@ import com.verto.data.sync.LocalStore
 import com.verto.domain.VertoSettings
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
+
+/** The logical day the sync and migration tests pretend it is. */
+val Today = LocalDate(2026, 10, 23)
 
 class TestClock(var now: Instant) : Clock {
     override fun now(): Instant = now

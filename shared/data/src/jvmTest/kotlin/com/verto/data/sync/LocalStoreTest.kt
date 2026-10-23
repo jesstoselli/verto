@@ -1,5 +1,6 @@
 package com.verto.data.sync
 
+import com.verto.data.Today
 import com.verto.data.db.InboxItemEntity
 import com.verto.data.db.SyncStateEntity
 import com.verto.data.db.TaskEntity
@@ -81,7 +82,7 @@ class LocalStoreTest {
 
     @Test
     fun applyRemote_writesRowsWithoutQueueingThem() = runTest {
-        store.applyRemote(listOf(remoteInbox("r1", "do outro celular")), cursor = 7, receivedAt = 0)
+        store.applyRemote(listOf(remoteInbox("r1", "do outro celular")), cursor = 7, receivedAt = 0, today = Today)
 
         assertEquals("do outro celular", db.inboxDao().get("r1")?.text)
         assertTrue(db.outboxDao().all().isEmpty())
@@ -92,7 +93,7 @@ class LocalStoreTest {
     fun applyRemote_skipsARecordWithALocalChangePending() = runTest {
         store.write { put(inbox("i1", "versão daqui", 1_000)) }
 
-        store.applyRemote(listOf(remoteInbox("i1", "versão do servidor")), cursor = 3, receivedAt = 0)
+        store.applyRemote(listOf(remoteInbox("i1", "versão do servidor")), cursor = 3, receivedAt = 0, today = Today)
 
         assertEquals("versão daqui", db.inboxDao().get("i1")?.text)
         assertEquals(3, store.cursor())
@@ -100,9 +101,9 @@ class LocalStoreTest {
 
     @Test
     fun applyRemote_appliesTombstones() = runTest {
-        store.applyRemote(listOf(remoteInbox("r1", "vai sumir")), cursor = 1, receivedAt = 0)
+        store.applyRemote(listOf(remoteInbox("r1", "vai sumir")), cursor = 1, receivedAt = 0, today = Today)
 
-        store.applyRemote(listOf(remoteInbox("r1", "vai sumir", deletedAt = 5_000)), cursor = 2, receivedAt = 0)
+        store.applyRemote(listOf(remoteInbox("r1", "vai sumir", deletedAt = 5_000)), cursor = 2, receivedAt = 0, today = Today)
 
         assertEquals(5_000, db.inboxDao().get("r1")?.deletedAt)
         assertTrue(db.inboxDao().active().isEmpty())
@@ -110,7 +111,7 @@ class LocalStoreTest {
 
     @Test
     fun applyRemote_skipsWhatItCannotRead_andStillMovesTheCursor() = runTest {
-        store.applyRemote(listOf(RemoteChange("habit", "h1", "{}", null)), cursor = 9, receivedAt = 0)
+        store.applyRemote(listOf(RemoteChange("habit", "h1", "{}", null)), cursor = 9, receivedAt = 0, today = Today)
 
         assertEquals(9, store.cursor())
     }
@@ -135,17 +136,17 @@ class LocalStoreTest {
 
     @Test
     fun applyRemote_minimalTombstone_deletesById() = runTest {
-        store.applyRemote(listOf(remoteInbox("r1", "vai sumir")), cursor = 1, receivedAt = 0)
+        store.applyRemote(listOf(remoteInbox("r1", "vai sumir")), cursor = 1, receivedAt = 0, today = Today)
 
-        store.applyRemote(listOf(RemoteChange("inbox_item", "r1", "{}", 5_000)), cursor = 2, receivedAt = 0)
+        store.applyRemote(listOf(RemoteChange("inbox_item", "r1", "{}", 5_000)), cursor = 2, receivedAt = 0, today = Today)
 
         assertEquals(5_000, db.inboxDao().get("r1")?.deletedAt)
     }
 
     @Test
     fun applyRemote_unreadableRecord_isParkedNotLost() = runTest {
-        store.applyRemote(listOf(RemoteChange("habit", "h1", "{}", null)), cursor = 1, receivedAt = 0)
-        store.applyRemote(emptyList(), cursor = 2, receivedAt = 0)
+        store.applyRemote(listOf(RemoteChange("habit", "h1", "{}", null)), cursor = 1, receivedAt = 0, today = Today)
+        store.applyRemote(emptyList(), cursor = 2, receivedAt = 0, today = Today)
 
         assertEquals(listOf("h1"), store.parked().map { it.id })
     }
@@ -155,7 +156,7 @@ class LocalStoreTest {
         // As if an older build had parked a record it could not read yet.
         db.syncStateDao().put(SyncStateEntity(LocalStore.PARKED, SyncJson.encodeToString(listOf(remoteInbox("r1", "voltou")))))
 
-        store.applyRemote(emptyList(), cursor = 3, receivedAt = 0)
+        store.applyRemote(emptyList(), cursor = 3, receivedAt = 0, today = Today)
 
         assertEquals("voltou", db.inboxDao().get("r1")?.text)
         assertTrue(store.parked().isEmpty())
@@ -167,7 +168,7 @@ class LocalStoreTest {
         val parked = listOf(RemoteChange("routine", "r1", "{}", null), RemoteChange("anchor", "a1", "{}", null))
         db.syncStateDao().put(SyncStateEntity(LocalStore.PARKED, SyncJson.encodeToString(parked)))
 
-        store.applyRemote(emptyList(), cursor = 4, receivedAt = 0)
+        store.applyRemote(emptyList(), cursor = 4, receivedAt = 0, today = Today)
 
         assertTrue(store.parked().isEmpty())
         assertEquals(4, store.cursor())
@@ -183,6 +184,7 @@ class LocalStoreTest {
             ),
             cursor = 5,
             receivedAt = 0,
+            today = Today,
         )
 
         assertTrue(store.parked().isEmpty())

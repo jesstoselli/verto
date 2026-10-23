@@ -7,12 +7,14 @@ import com.verto.data.ZoneProvider
 import com.verto.data.remote.AuthSession
 import com.verto.data.remote.VertoApi
 import com.verto.data.repository.InboxRepository
+import com.verto.data.repository.LegacyTaskMigration
 import com.verto.data.repository.TaskRepository
 import com.verto.data.settings.SettingsRepository
 import com.verto.data.sync.LocalStore
 import com.verto.data.sync.SyncEngine
 import com.verto.data.sync.SyncScheduler
 import com.verto.domain.SettingsSource
+import com.verto.domain.rules.LogicalDay
 import com.verto.ui.account.AccountViewModel
 import com.verto.ui.common.ClockTicker
 import com.verto.ui.common.Ticker
@@ -43,7 +45,13 @@ val vertoModule = module {
     singleOf(::TaskRepository)
     single { VertoApi(get()) }
     single { AuthSession(get(), get()) }
-    single { SyncEngine(get(), get(), get(), get()) }
+    single { LegacyTaskMigration(get(), get(), get(), get()) }
+    single {
+        val clock = get<Clock>()
+        val zones = get<ZoneProvider>()
+        val settings = get<SettingsSource>()
+        SyncEngine(get(), get(), get(), clock, today = { LogicalDay.of(clock.now(), zones.current(), settings.current().dayStartsAt) })
+    }
     // Lives as long as the process: syncing must not stop when a screen goes away.
     single { SyncScheduler.of(get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
     viewModelOf(::AccountViewModel)

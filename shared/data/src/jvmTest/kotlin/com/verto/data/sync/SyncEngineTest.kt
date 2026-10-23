@@ -1,6 +1,7 @@
 package com.verto.data.sync
 
 import com.verto.data.DataGraph
+import com.verto.data.Today
 import com.verto.data.remote.AuthSession
 import com.verto.data.remote.FakeVertoServer
 import com.verto.data.remote.InMemoryTokenStore
@@ -36,7 +37,7 @@ class SyncEngineTest {
 
     private fun DataGraph.engine(signedIn: Boolean = true, pullPage: Int = 500): SyncEngine {
         val tokens = InMemoryTokenStore(if (signedIn) server.signedInSession() else null)
-        return SyncEngine(store, server.api, AuthSession(server.api, tokens), clock, pullPage = pullPage)
+        return SyncEngine(store, server.api, AuthSession(server.api, tokens), clock, today = { Today }, pullPage = pullPage)
     }
 
     private fun taskPayload(title: String) = buildJsonObject {

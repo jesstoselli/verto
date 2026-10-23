@@ -3,6 +3,7 @@ package com.verto.data.sync
 import com.verto.data.db.InboxItemEntity
 import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.SerializationException
 import kotlin.time.Instant
 
@@ -23,7 +24,7 @@ internal object RemoteDecoder {
     private val removedTypes = setOf("anchor", "anchor_event", "routine", "routine_log", "day_energy")
 
     /** One bad record is reported instead of thrown, so it never stops the whole pull. */
-    fun decode(entityType: String, id: String, payload: String, deletedAt: Long?, receivedAt: Long): Decoded {
+    fun decode(entityType: String, id: String, payload: String, deletedAt: Long?, receivedAt: Long, today: LocalDate): Decoded {
         if (entityType in removedTypes) return Decoded.Ignored
         return try {
             when (entityType) {
@@ -31,8 +32,9 @@ internal object RemoteDecoder {
                     Decoded.Row(InboxItemEntity(id, text, createdAt.ms(), source, state, updatedAt.msOr(receivedAt), deletedAt))
                 }
                 "task" -> SyncJson.decodeFromString(TaskPayload.serializer(), payload).run {
+                    // A pin meant "I'll do it today", which outweighs any date; the pin itself is gone.
                     Decoded.Row(
-                        TaskEntity(id, title, notes, dueDate, dueKind, pinnedToToday, doneAt?.ms(), updatedAt.msOr(receivedAt), deletedAt, urgent, position ?: Int.MAX_VALUE),
+                        TaskEntity(id, title, notes, if (pinnedToToday) today.toString() else dueDate, dueKind, false, doneAt?.ms(), updatedAt.msOr(receivedAt), deletedAt, urgent, position ?: Int.MAX_VALUE),
                     )
                 }
                 "step" -> SyncJson.decodeFromString(StepPayload.serializer(), payload).run {

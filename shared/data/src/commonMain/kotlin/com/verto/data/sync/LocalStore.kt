@@ -9,6 +9,7 @@ import com.verto.data.db.SyncStateEntity
 import com.verto.data.db.TaskEntity
 import com.verto.data.db.VertoDatabase
 import kotlinx.coroutines.flow.Flow
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -46,7 +47,7 @@ class LocalStore(val db: VertoDatabase) {
      * since the cursor moves past it, and retried on every pull until an update can read it.
      * Types this app dropped on purpose (routines and friends) are skipped for good, even when parked.
      */
-    suspend fun applyRemote(changes: List<RemoteChange>, cursor: Long, receivedAt: Long) {
+    suspend fun applyRemote(changes: List<RemoteChange>, cursor: Long, receivedAt: Long, today: LocalDate) {
         db.useWriterConnection { transactor ->
             transactor.immediateTransaction {
                 val stillParked = linkedMapOf<Pair<String, String>, RemoteChange>()
@@ -54,7 +55,7 @@ class LocalStore(val db: VertoDatabase) {
                     // A local edit still waiting in the outbox wins: it reaches the server on the next push.
                     if (db.outboxDao().hasPending(change.entityType, change.id)) continue
                     val key = change.entityType to change.id
-                    when (val decoded = RemoteDecoder.decode(change.entityType, change.id, change.payload, change.deletedAt, receivedAt)) {
+                    when (val decoded = RemoteDecoder.decode(change.entityType, change.id, change.payload, change.deletedAt, receivedAt, today)) {
                         is Decoded.Row -> {
                             upsertQuietly(decoded.entity)
                             stillParked.remove(key)
@@ -108,6 +109,7 @@ class LocalStore(val db: VertoDatabase) {
         const val CURSOR = "pull_cursor"
         const val LAST_SYNCED_AT = "last_synced_at"
         const val PARKED = "parked_changes"
+        const val LIST_FIRST_MIGRATED = "list_first_migrated"
     }
 }
 
