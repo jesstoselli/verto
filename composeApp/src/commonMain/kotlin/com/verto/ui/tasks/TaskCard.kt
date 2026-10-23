@@ -1,0 +1,203 @@
+package com.verto.ui.tasks
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.verto.domain.rules.TaskItem
+import com.verto.ui.common.FoldedSurface
+import com.verto.ui.theme.OnUrgentCoral
+import com.verto.ui.theme.OnUrgentCoralLight
+import com.verto.ui.theme.TaskAccent
+import com.verto.ui.theme.UrgentCoral
+import com.verto.ui.theme.UrgentCoralLight
+
+/** The pale coral fails contrast on light surfaces, so each theme gets its own pair. */
+data class CoralColors(val coral: Color, val onCoral: Color)
+
+@Composable
+fun coralColors(): CoralColors =
+    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) {
+        CoralColors(UrgentCoral, OnUrgentCoral)
+    } else {
+        CoralColors(UrgentCoralLight, OnUrgentCoralLight)
+    }
+
+fun stepsLine(item: TaskItem): String? = when {
+    item.steps.isEmpty() -> null
+    item.stepsLeft == 0 -> "tudo feito"
+    else -> "${item.stepsLeft} de ${item.steps.size} passos faltando"
+}
+
+@Composable
+fun TaskCard(
+    item: TaskItem,
+    expanded: Boolean,
+    overdue: Boolean,
+    onOpen: () -> Unit,
+    onToggleExpanded: () -> Unit,
+    onComplete: (Boolean) -> Unit,
+    onToggleStep: (String) -> Unit,
+    handleModifier: Modifier,
+    modifier: Modifier = Modifier,
+) {
+    val task = item.task
+    val done = task.doneAt != null
+    val coral = coralColors()
+    FoldedSurface(
+        modifier = modifier.fillMaxWidth(),
+        foldColor = TaskAccent.copy(alpha = 0.55f),
+        foldSize = 14.dp,
+        cornerRadius = 14.dp,
+        border = if (overdue) BorderStroke(1.dp, coral.coral.copy(alpha = 0.35f)) else null,
+    ) {
+        Row(Modifier.height(IntrinsicSize.Min)) {
+            ProgressStripe(item.progress)
+            Column(Modifier.weight(1f)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        handleModifier
+                            .padding(horizontal = 6.dp, vertical = 14.dp)
+                            .semantics { contentDescription = "Arrastar pra reordenar" },
+                    ) {
+                        Text("⋮⋮", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                    }
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clickable(onClickLabel = "Editar tarefa", onClick = onOpen)
+                            .padding(vertical = 12.dp),
+                    ) {
+                        Text(
+                            task.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyLarge,
+                            textDecoration = if (done) TextDecoration.LineThrough else null,
+                            color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        )
+                        stepsLine(item)?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (task.urgent) {
+                        // Spacing keeps the tag off the title even when the title is cut short.
+                        Text(
+                            "URGENTE",
+                            modifier = Modifier
+                                .padding(start = 8.dp)
+                                .background(coral.coral, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            color = coral.onCoral,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    if (item.steps.isNotEmpty()) {
+                        IconButton(onClick = onToggleExpanded) {
+                            Icon(
+                                if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                                contentDescription = if (expanded) "Esconder passos" else "Mostrar passos",
+                            )
+                        }
+                    }
+                    CompleteButton(done = done, onClick = { onComplete(!done) })
+                }
+                if (expanded && item.steps.isNotEmpty()) {
+                    Column(Modifier.padding(start = 20.dp, end = 12.dp, bottom = 8.dp)) {
+                        item.steps.forEach { step ->
+                            val checked = step.doneAt != null
+                            Row(
+                                Modifier.fillMaxWidth().clickable { onToggleStep(step.id) },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(checked = checked, onCheckedChange = { onToggleStep(step.id) })
+                                Text(
+                                    step.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textDecoration = if (checked) TextDecoration.LineThrough else null,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProgressStripe(progress: Float) {
+    Box(
+        Modifier
+            .width(6.dp)
+            .fillMaxHeight()
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+    ) {
+        if (progress > 0f) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(progress.coerceIn(0f, 1f))
+                    .background(TaskAccent),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompleteButton(done: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .padding(start = 4.dp)
+            .size(32.dp)
+            .semantics { contentDescription = if (done) "Desconcluir" else "Concluir" },
+        shape = CircleShape,
+        color = if (done) TaskAccent else Color.Transparent,
+        border = if (done) null else BorderStroke(2.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        if (done) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}

@@ -1,0 +1,488 @@
+package com.verto.ui.tasks
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.verto.domain.rules.DaySection
+import com.verto.domain.rules.TaskItem
+import com.verto.domain.rules.TaskList
+import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+import org.koin.compose.viewmodel.koinViewModel
+
+/** One emitted LazyColumn row; [section] lets the scroll position name the day at the top. */
+private sealed interface DayRow {
+    val key: String
+    val section: Int
+
+    data class Header(override val section: Int, val day: DaySection) : DayRow {
+        override val key get() = "header-${day.date}"
+    }
+
+    data class Empty(override val section: Int, val day: DaySection) : DayRow {
+        override val key get() = "empty-${day.date}"
+    }
+
+    data class Card(override val section: Int, val group: String, val item: TaskItem, val overdue: Boolean) : DayRow {
+        override val key get() = item.task.id
+    }
+}
+
+private fun groupOf(date: LocalDate) = "day-$date"
+private const val SOMEDAY_GROUP = "someday"
+
+private fun dayRows(list: TaskList, reorder: ReorderState): List<DayRow> = buildList {
+    list.days.forEachIndexed { index, day ->
+        add(DayRow.Header(index, day))
+        if (day.items.isEmpty()) {
+            add(DayRow.Empty(index, day))
+        } else {
+            val group = groupOf(day.date)
+            reorder.arrange(group, day.items).forEach { add(DayRow.Card(index, group, it, day.overdue)) }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onResume()
+        onPauseOrDispose { }
+    }
+    val list = state.list
+    val scope = rememberCoroutineScope()
+    val daysState = rememberLazyListState()
+    val somedayState = rememberLazyListState()
+    val daysReorder = remember(daysState) { ReorderState(daysState) }
+    val somedayReorder = remember(somedayState) { ReorderState(somedayState) }
+    val onReorder by rememberUpdatedState<(List<String>) -> Unit>(viewModel::reorder)
+
+    val rows = remember(list, daysReorder.snapshot) { list?.let { dayRows(it, daysReorder) }.orEmpty() }
+    val today = list?.days?.getOrNull(list.todayIndex)?.date
+    val topDate by remember(rows) {
+        derivedStateOf { rows.getOrNull(daysState.firstVisibleItemIndex)?.let { list?.days?.getOrNull(it.section)?.date } }
+    }
+    fun headerIndex(section: Int) = rows.indexOfFirst { it is DayRow.Header && it.section == section }.coerceAtLeast(0)
+
+    var scrolledToToday by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(list != null) {
+        if (list != null && !scrolledToToday) {
+            daysState.scrollToItem(headerIndex(list.todayIndex))
+            scrolledToToday = true
+        }
+    }
+    LaunchedEffect(list) {
+        list ?: return@LaunchedEffect
+        list.days.forEach { daysReorder.settle(groupOf(it.date), it.items) }
+        somedayReorder.settle(SOMEDAY_GROUP, list.someday)
+    }
+
+    var sheetOpen by rememberSaveable { mutableStateOf(false) }
+    var sheetTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var sheetDate by rememberSaveable { mutableStateOf<String?>(null) }
+    var sheetCount by rememberSaveable { mutableIntStateOf(0) }
+    fun openSheet(taskId: String?, date: LocalDate?) {
+        sheetTaskId = taskId
+        sheetDate = date?.toString()
+        sheetCount++
+        sheetOpen = true
+    }
+
+    val dayLabel = when {
+        topDate == null || today == null -> "Hoje"
+        topDate == today -> "Hoje"
+        else -> dayHeader(topDate!!, today).name
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 16.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TabButton(
+                    label = dayLabel,
+                    selected = state.tab == TasksTab.Days,
+                    badge = list?.overdueCount ?: 0,
+                    onClick = {
+                        if (state.tab == TasksTab.Days) {
+                            list?.let { scope.launch { daysState.animateScrollToItem(headerIndex(it.todayIndex)) } }
+                        } else {
+                            viewModel.selectTab(TasksTab.Days)
+                        }
+                    },
+                    onBadgeClick = {
+                        viewModel.selectTab(TasksTab.Days)
+                        scope.launch { daysState.animateScrollToItem(0) }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                TabButton(
+                    label = "Sem pressa",
+                    selected = state.tab == TasksTab.Someday,
+                    badge = 0,
+                    onClick = { viewModel.selectTab(TasksTab.Someday) },
+                    onBadgeClick = {},
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Ajustes")
+                }
+            }
+            when (state.tab) {
+                TasksTab.Days -> LazyColumn(
+                    state = daysState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
+                ) {
+                    rows.forEach { row ->
+                        when (row) {
+                            is DayRow.Header -> stickyHeader(key = row.key) { DayHeaderRow(row.day, today) }
+                            is DayRow.Empty -> item(key = row.key) {
+                                Text(
+                                    "Nada marcado.",
+                                    Modifier.padding(start = 4.dp, top = 2.dp, bottom = 12.dp),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            is DayRow.Card -> item(key = row.key) {
+                                ReorderableCard(
+                                    item = row.item,
+                                    group = row.group,
+                                    groupIds = { list?.days?.getOrNull(row.section)?.items.orEmpty() },
+                                    overdue = row.overdue,
+                                    expanded = row.item.task.id in state.expanded,
+                                    reorder = daysReorder,
+                                    onDrop = onReorder,
+                                    viewModel = viewModel,
+                                    onOpen = { openSheet(row.item.task.id, null) },
+                                )
+                            }
+                        }
+                    }
+                }
+                TasksTab.Someday -> {
+                    val someday = list?.someday.orEmpty()
+                    val arranged = remember(someday, somedayReorder.snapshot) { somedayReorder.arrange(SOMEDAY_GROUP, someday) }
+                    if (list != null && someday.isEmpty()) {
+                        Text(
+                            "Nada sem data por aqui.",
+                            Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    LazyColumn(
+                        state = somedayState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
+                    ) {
+                        arranged.forEach { item ->
+                            item(key = item.task.id) {
+                                ReorderableCard(
+                                    item = item,
+                                    group = SOMEDAY_GROUP,
+                                    groupIds = { list?.someday.orEmpty() },
+                                    overdue = false,
+                                    expanded = item.task.id in state.expanded,
+                                    reorder = somedayReorder,
+                                    onDrop = onReorder,
+                                    viewModel = viewModel,
+                                    onOpen = { openSheet(item.task.id, null) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        FloatingActionButton(
+            onClick = {
+                val date = when (state.tab) {
+                    TasksTab.Someday -> null
+                    TasksTab.Days -> {
+                        val top = topDate ?: today
+                        if (top != null && today != null && top < today) today else top
+                    }
+                }
+                openSheet(null, date)
+            },
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp),
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = "Nova tarefa")
+        }
+    }
+
+    if (sheetOpen && today != null) {
+        val taskId = sheetTaskId
+        TaskSheet(
+            args = TaskSheetArgs(taskId = taskId, initialDate = sheetDate?.let(LocalDate::parse)),
+            today = today,
+            onClose = { sheetOpen = false },
+            sheetKey = "${taskId ?: "new"}-$sheetCount",
+        )
+    }
+}
+
+@Composable
+private fun TabButton(
+    label: String,
+    selected: Boolean,
+    badge: Int,
+    onClick: () -> Unit,
+    onBadgeClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(modifier) {
+        Surface(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+            shape = MaterialTheme.shapes.small,
+            color = if (selected) colors.primary else colors.surface,
+            contentColor = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+            border = if (selected) null else BorderStroke(1.dp, colors.outlineVariant),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (badge > 0) {
+            val coral = coralColors()
+            Surface(
+                onClick = onBadgeClick,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 6.dp, y = (-8).dp)
+                    .defaultMinSize(minWidth = 24.dp, minHeight = 24.dp)
+                    .semantics { contentDescription = "$badge atrasadas, ir até elas" },
+                shape = CircleShape,
+                color = coral.coral,
+                contentColor = coral.onCoral,
+                border = BorderStroke(2.dp, colors.background),
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 5.dp)) {
+                    Text("$badge", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayHeaderRow(day: DaySection, today: LocalDate?) {
+    val header = today?.let { dayHeader(day.date, it) } ?: DayHeader(day.date.toString(), "")
+    val coral = coralColors().coral
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.padding(top = 14.dp, bottom = 8.dp, start = 4.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                header.name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (day.overdue) coral else MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                header.detail,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (day.overdue) coral else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LazyItemScope.ReorderableCard(
+    item: TaskItem,
+    group: String,
+    groupIds: () -> List<TaskItem>,
+    overdue: Boolean,
+    expanded: Boolean,
+    reorder: ReorderState,
+    onDrop: (List<String>) -> Unit,
+    viewModel: TasksViewModel,
+    onOpen: () -> Unit,
+) {
+    val id = item.task.id
+    val dragged = reorder.draggedId == id
+    val currentGroupIds by rememberUpdatedState(groupIds)
+    val currentOnDrop by rememberUpdatedState(onDrop)
+    val handle = Modifier.pointerInput(id) {
+        detectDragGestures(
+            onDragStart = { reorder.start(group, currentGroupIds().map { it.task.id }, id) },
+            onDrag = { change, amount ->
+                change.consume()
+                reorder.drag(amount.y)
+            },
+            onDragEnd = { reorder.end(currentOnDrop) },
+            onDragCancel = { reorder.end(currentOnDrop) },
+        )
+    }
+    val placement = if (dragged) {
+        Modifier.zIndex(1f).graphicsLayer {
+            translationY = reorder.offset
+            shadowElevation = 8.dp.toPx()
+        }
+    } else {
+        // The dragged card follows the finger; animating its placement too would make it jump on each swap.
+        Modifier.animateItem()
+    }
+    TaskCard(
+        item = item,
+        expanded = expanded,
+        overdue = overdue,
+        onOpen = onOpen,
+        onToggleExpanded = { viewModel.toggleExpanded(id) },
+        onComplete = { viewModel.complete(id, it) },
+        onToggleStep = viewModel::toggleStep,
+        handleModifier = handle,
+        modifier = placement.padding(vertical = 4.dp),
+    )
+}
+
+/**
+ * Hand-rolled drag-to-reorder for one group (a day or Sem pressa) at a time. The new order is shown
+ * locally while dragging and until the database echoes it back, so the list doesn't flash the old order on drop.
+ */
+private class ReorderState(private val listState: LazyListState) {
+    private var group by mutableStateOf<String?>(null)
+    private var order by mutableStateOf<List<String>>(emptyList())
+    private var original: List<String> = emptyList()
+    private var expectedIndex = -1
+    private var awaitingEcho = false
+
+    var draggedId by mutableStateOf<String?>(null)
+        private set
+    var offset by mutableFloatStateOf(0f)
+        private set
+
+    /** Changes whenever the local order does, so rows keyed on it are rebuilt. */
+    val snapshot: Any get() = group to order
+
+    fun arrange(group: String, items: List<TaskItem>): List<TaskItem> {
+        if (this.group != group) return items
+        val byId = items.associateBy { it.task.id }
+        return order.mapNotNull { byId[it] }
+    }
+
+    fun start(group: String, ids: List<String>, id: String) {
+        this.group = group
+        order = ids
+        original = ids
+        draggedId = id
+        offset = 0f
+        awaitingEcho = false
+        expectedIndex = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }?.index ?: -1
+    }
+
+    fun drag(dy: Float) {
+        val id = draggedId ?: return
+        offset += dy
+        val infos = listState.layoutInfo.visibleItemsInfo
+        val current = infos.firstOrNull { it.key == id } ?: return
+        // Until the list lays out the last swap, its positions are stale and would swap straight back.
+        if (current.index != expectedIndex) return
+        val at = order.indexOf(id)
+        val center = current.offset + offset + current.size / 2f
+        val next = order.getOrNull(at + 1)?.let { key -> infos.firstOrNull { it.key == key } }
+        val prev = order.getOrNull(at - 1)?.let { key -> infos.firstOrNull { it.key == key } }
+        when {
+            next != null && center > next.offset + next.size / 2f -> {
+                order = order.swapped(at, at + 1)
+                offset -= next.size
+                expectedIndex = current.index + 1
+            }
+            prev != null && center < prev.offset + prev.size / 2f -> {
+                order = order.swapped(at, at - 1)
+                offset += prev.size
+                expectedIndex = current.index - 1
+            }
+        }
+    }
+
+    fun end(onDrop: (List<String>) -> Unit) {
+        if (draggedId == null) return
+        draggedId = null
+        offset = 0f
+        if (order != original) {
+            awaitingEcho = true
+            onDrop(order)
+        } else {
+            group = null
+        }
+    }
+
+    /** Drops the local order once the data agrees with it, or once the group changed under it. */
+    fun settle(group: String, items: List<TaskItem>) {
+        if (!awaitingEcho || this.group != group) return
+        val ids = items.map { it.task.id }
+        if (ids == order || ids.toSet() != order.toSet()) {
+            this.group = null
+            awaitingEcho = false
+        }
+    }
+
+    private fun List<String>.swapped(a: Int, b: Int): List<String> =
+        toMutableList().also { val t = it[a]; it[a] = it[b]; it[b] = t }
+}

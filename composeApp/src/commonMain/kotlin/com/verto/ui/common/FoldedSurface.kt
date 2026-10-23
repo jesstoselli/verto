@@ -1,5 +1,6 @@
 package com.verto.ui.common
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -70,6 +71,7 @@ fun FoldedSurface(
     color: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     cornerRadius: Dp = 18.dp,
     shadowElevation: Dp = 0.dp,
+    border: BorderStroke? = null,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
     content: @Composable BoxScope.() -> Unit,
@@ -78,7 +80,7 @@ fun FoldedSurface(
     val body: @Composable () -> Unit = { Box(content = content) }
     Box(modifier.defaultMinSize(minHeight = 48.dp)) {
         if (onClick == null) {
-            Surface(color = color, shape = shape, shadowElevation = shadowElevation, content = body)
+            Surface(color = color, shape = shape, shadowElevation = shadowElevation, border = border, content = body)
         } else {
             Surface(
                 onClick = onClick,
@@ -86,6 +88,7 @@ fun FoldedSurface(
                 color = color,
                 shape = shape,
                 shadowElevation = shadowElevation,
+                border = border,
                 content = body,
             )
         }
