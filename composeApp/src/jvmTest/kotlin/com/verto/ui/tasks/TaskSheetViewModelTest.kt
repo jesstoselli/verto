@@ -9,6 +9,7 @@ import androidx.room.useWriterConnection
 import com.verto.ui.ViewModelTest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,7 +21,25 @@ class TaskSheetViewModelTest : ViewModelTest() {
 
     private val day = LocalDate(2026, 10, 16)
 
-    private fun viewModel(args: TaskSheetArgs) = TaskSheetViewModel(args, graph.tasks, graph.inbox)
+    // The graph starts on Thursday, Oct 15.
+    private val today = LocalDate(2026, 10, 15)
+
+    private fun oct(day: Int) = LocalDate(2026, 10, day)
+
+    private fun viewModel(args: TaskSheetArgs) =
+        track(TaskSheetViewModel(args, today, graph.tasks, graph.series, graph.inbox))
+
+    private suspend fun gymSeries(vararg days: DayOfWeek): String = graph.series.createSeries(
+        TaskDraft(null, "Academia", steps = listOf(StepDraft(null, "alongar"))),
+        days.toSet(),
+        start = today,
+        today = today,
+    )
+
+    private suspend fun occurrence(seriesId: String, date: LocalDate): String =
+        graph.tasks.observeTasks().first().single { it.seriesId == seriesId && it.dueDate == date }.id
+
+    private suspend fun visible() = graph.tasks.observeTasks().first().filter { !it.isSeries }
 
     @Test
     fun newTask_savesTitleDateUrgentAndSteps() = runTest {
@@ -76,7 +95,7 @@ class TaskSheetViewModelTest : ViewModelTest() {
 
         val loaded = vm.state.first { it.isEdit && it.title.isNotEmpty() }
         assertEquals("de manhã", loaded.notes)
-        assertEquals(day, loaded.date)
+        assertEquals(setOf(day), loaded.dates)
         assertTrue(loaded.urgent)
         assertEquals(listOf("achar número"), loaded.steps)
         assertFalse(loaded.dirty)
@@ -138,5 +157,186 @@ class TaskSheetViewModelTest : ViewModelTest() {
         vm.state.first { it.deleted }
         assertEquals(null, graph.tasks.draftFor(id))
         assertEquals(emptyList(), graph.tasks.observeAllSteps().first())
+    }
+
+    @Test
+    fun severalDays_withoutCheck_makeCopies() = runTest {
+        val vm = viewModel(TaskSheetArgs(initialDate = today))
+        vm.setTitle("Regar as plantas")
+        vm.addStepAfter(-1)
+        vm.setStep(0, "encher o regador")
+        vm.toggleDate(oct(17))
+
+        vm.save()
+
+        vm.state.first { it.saved }
+        val tasks = visible()
+        assertEquals(setOf(today, oct(17)), tasks.map { it.dueDate }.toSet())
+        assertTrue(tasks.all { it.title == "Regar as plantas" && it.seriesId == null })
+        assertTrue(graph.tasks.observeTasks().first().none { it.isSeries })
+        tasks.forEach { assertEquals(listOf("encher o regador"), graph.tasks.draftFor(it.id)!!.steps.map { s -> s.title }) }
+    }
+
+    @Test
+    fun severalDays_onAnExistingTask_keepItOnTheEarliestDay() = runTest {
+        val id = graph.tasks.save(TaskDraft(null, "Pagar boleto", dueDate = oct(17)))
+        val vm = viewModel(TaskSheetArgs(taskId = id, initialDate = null))
+        vm.state.first { it.title.isNotEmpty() }
+        vm.toggleDate(today)
+
+        vm.save()
+
+        vm.state.first { it.saved }
+        assertEquals(today, graph.tasks.draftFor(id)!!.dueDate)
+        assertEquals(setOf(today, oct(17)), visible().map { it.dueDate }.toSet())
+    }
+
+    @Test
+    fun weeklyCheck_createsASeries() = runTest {
+        val vm = viewModel(TaskSheetArgs(initialDate = today))
+        vm.setTitle("Academia")
+        vm.toggleDate(oct(19))
+        vm.setWeekly(true)
+
+        vm.save()
+
+        vm.state.first { it.saved }
+        val series = graph.tasks.observeTasks().first().single { it.isSeries }
+        assertEquals(setOf(DayOfWeek.THURSDAY, DayOfWeek.MONDAY), series.repeat!!.days)
+        assertEquals(today, series.repeat!!.start)
+        assertEquals(setOf(today, oct(19)), visible().filter { it.seriesId == series.id }.map { it.dueDate }.toSet())
+    }
+
+    @Test
+    fun lastDay_cannotBeDeselected() = runTest {
+        val vm = viewModel(TaskSheetArgs(initialDate = today))
+
+        vm.toggleDate(today)
+        assertEquals(setOf(today), vm.state.value.dates)
+
+        vm.toggleDate(oct(16))
+        vm.toggleDate(today)
+        assertEquals(setOf(oct(16)), vm.state.value.dates)
+    }
+
+    @Test
+    fun noDate_clearsDaysAndCheck() = runTest {
+        val vm = viewModel(TaskSheetArgs(initialDate = today))
+        vm.toggleDate(oct(16))
+        vm.setWeekly(true)
+
+        vm.setNoDate()
+
+        assertEquals(emptySet<LocalDate>(), vm.state.value.dates)
+        assertFalse(vm.state.value.weekly)
+
+        vm.setWeekly(true)
+        assertFalse(vm.state.value.weekly)
+    }
+
+    @Test
+    fun pickDate_replacesThePreviousPick_butKeepsQuickDays() = runTest {
+        val vm = viewModel(TaskSheetArgs(initialDate = today))
+
+        vm.pickDate(oct(30))
+        vm.pickDate(LocalDate(2026, 11, 4))
+
+        assertEquals(setOf(today, LocalDate(2026, 11, 4)), vm.state.value.dates)
+    }
+
+    @Test
+    fun editingAnOccurrence_loadsWeekdaysAndCheck() = runTest {
+        val seriesId = gymSeries(DayOfWeek.MONDAY, DayOfWeek.FRIDAY)
+        val vm = viewModel(TaskSheetArgs(taskId = occurrence(seriesId, oct(16)), initialDate = null))
+
+        val loaded = vm.state.first { it.title.isNotEmpty() }
+
+        assertTrue(loaded.isSeries)
+        assertTrue(loaded.weekly)
+        assertEquals(setOf(oct(16), oct(19)), loaded.dates)
+        assertFalse(loaded.dirty)
+    }
+
+    @Test
+    fun checkOnOccurrence_savesTheSeries() = runTest {
+        val seriesId = gymSeries(DayOfWeek.FRIDAY)
+        val vm = viewModel(TaskSheetArgs(taskId = occurrence(seriesId, oct(16)), initialDate = null))
+        vm.state.first { it.title.isNotEmpty() }
+        vm.setTitle("Academia cedo")
+        vm.toggleDate(oct(19))
+
+        vm.save()
+
+        vm.state.first { it.saved }
+        val series = graph.tasks.observeTasks().first().single { it.id == seriesId }
+        assertEquals("Academia cedo", series.title)
+        assertEquals(setOf(DayOfWeek.FRIDAY, DayOfWeek.MONDAY), series.repeat!!.days)
+    }
+
+    @Test
+    fun deleteOccurrence_asksFirst_thenOnlyThisDay() = runTest {
+        val seriesId = gymSeries(DayOfWeek.FRIDAY)
+        val id = occurrence(seriesId, oct(16))
+        val vm = viewModel(TaskSheetArgs(taskId = id, initialDate = null))
+        vm.state.first { it.title.isNotEmpty() }
+
+        vm.delete()
+
+        assertTrue(vm.state.value.confirmDelete)
+        assertFalse(vm.state.value.deleted)
+        assertTrue(graph.tasks.draftFor(id) != null)
+
+        vm.deleteOnlyThisDay()
+
+        vm.state.first { it.deleted }
+        assertNull(graph.tasks.draftFor(id))
+        assertEquals(true, graph.tasks.observeTasks().first().single { it.id == seriesId }.repeat?.active)
+    }
+
+    @Test
+    fun cancelDelete_closesTheDialog_only() = runTest {
+        val seriesId = gymSeries(DayOfWeek.FRIDAY)
+        val id = occurrence(seriesId, oct(16))
+        val vm = viewModel(TaskSheetArgs(taskId = id, initialDate = null))
+        vm.state.first { it.title.isNotEmpty() }
+
+        vm.delete()
+        vm.cancelDelete()
+
+        assertFalse(vm.state.value.confirmDelete)
+        assertFalse(vm.state.value.deleted)
+        assertTrue(graph.tasks.draftFor(id) != null)
+    }
+
+    @Test
+    fun stopRepeating_fromTheDialog() = runTest {
+        val seriesId = gymSeries(DayOfWeek.FRIDAY)
+        val id = occurrence(seriesId, oct(16))
+        val vm = viewModel(TaskSheetArgs(taskId = id, initialDate = null))
+        vm.state.first { it.title.isNotEmpty() }
+
+        vm.delete()
+        vm.stopRepeating()
+
+        vm.state.first { it.deleted }
+        assertTrue(graph.tasks.observeTasks().first().single { it.id == seriesId }.repeat?.active != true)
+        assertEquals(emptyList(), visible().filter { it.seriesId == seriesId })
+    }
+
+    @Test
+    fun uncheckOnOccurrence_detaches() = runTest {
+        val seriesId = gymSeries(DayOfWeek.FRIDAY)
+        val id = occurrence(seriesId, oct(16))
+        val vm = viewModel(TaskSheetArgs(taskId = id, initialDate = null))
+        vm.state.first { it.title.isNotEmpty() }
+
+        vm.setWeekly(false)
+        vm.save()
+
+        vm.state.first { it.saved }
+        val detached = graph.tasks.draftFor(id)!!
+        assertNull(detached.seriesId)
+        assertEquals(oct(16), detached.dueDate)
+        assertTrue(graph.tasks.observeTasks().first().single { it.id == seriesId }.repeat?.active != true)
     }
 }

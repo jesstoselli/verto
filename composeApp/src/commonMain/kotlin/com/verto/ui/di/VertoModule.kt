@@ -30,6 +30,7 @@ import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.datetime.LocalDate
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
@@ -67,6 +68,6 @@ val vertoModule = module {
     viewModelOf(::AccountViewModel)
     viewModelOf(::InboxViewModel)
     viewModelOf(::TasksViewModel)
-    viewModel { (args: TaskSheetArgs) -> TaskSheetViewModel(args, get(), get()) }
+    viewModel { (args: TaskSheetArgs, today: LocalDate) -> TaskSheetViewModel(args, today, get(), get(), get()) }
     viewModelOf(::SettingsViewModel)
 }

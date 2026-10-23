@@ -3,6 +3,7 @@ package com.verto.ui.tasks
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.verto.data.repository.InboxRepository
+import com.verto.data.repository.SeriesRepository
 import com.verto.data.repository.StepDraft
 import com.verto.data.repository.TaskDraft
 import com.verto.data.repository.TaskRepository
@@ -13,7 +14,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 
 data class TaskSheetArgs(
     val taskId: String? = null,
@@ -25,7 +28,8 @@ data class TaskSheetArgs(
 data class TaskSheetState(
     val title: String,
     val notes: String,
-    val date: LocalDate?,
+    /** Empty means "Sem data". */
+    val dates: Set<LocalDate>,
     val urgent: Boolean,
     val steps: List<String>,
     val isEdit: Boolean,
@@ -34,11 +38,18 @@ data class TaskSheetState(
     val deleted: Boolean = false,
     val titleMissing: Boolean = false,
     val saveError: String? = null,
+    val weekly: Boolean = false,
+    /** Editing an occurrence of a series that still repeats. */
+    val isSeries: Boolean = false,
+    val confirmDelete: Boolean = false,
 )
 
+/** [today] is the logical day the sheet opened on; series start, stop and regenerate from it. */
 class TaskSheetViewModel(
     private val args: TaskSheetArgs,
+    private val today: LocalDate,
     private val tasks: TaskRepository,
+    private val series: SeriesRepository,
     private val inbox: InboxRepository,
 ) : ViewModel() {
 
@@ -47,12 +58,16 @@ class TaskSheetViewModel(
 
     private val meta = mutableListOf<StepMeta>()
     private var saving = false
+    private var seriesId: String? = null
+
+    // The quick pills; any other selected date came from "📅 Data…".
+    private val week: List<LocalDate> = (0..6).map { today.plus(it, DateTimeUnit.DAY) }
 
     private val _state = MutableStateFlow(
         TaskSheetState(
             title = args.initialTitle,
             notes = "",
-            date = args.initialDate,
+            dates = setOfNotNull(args.initialDate),
             urgent = false,
             steps = emptyList(),
             isEdit = args.taskId != null,
@@ -71,11 +86,20 @@ class TaskSheetViewModel(
                 } else {
                     meta.clear()
                     meta += draft.steps.map { StepMeta(it.id) }
+                    // A stopped series' leftover occurrence edits like any plain task.
+                    val repeating = draft.seriesId != null && draft.repeatDays.isNotEmpty()
+                    if (repeating) seriesId = draft.seriesId
                     _state.update {
                         it.copy(
                             title = draft.title,
                             notes = draft.notes.orEmpty(),
-                            date = draft.dueDate,
+                            dates = if (repeating) {
+                                week.filter { day -> day.dayOfWeek in draft.repeatDays }.toSet()
+                            } else {
+                                setOfNotNull(draft.dueDate)
+                            },
+                            weekly = repeating,
+                            isSeries = repeating,
                             urgent = draft.urgent,
                             steps = draft.steps.map { step -> step.title },
                             dirty = false,
@@ -92,7 +116,21 @@ class TaskSheetViewModel(
 
     fun setNotes(text: String) = change { it.copy(notes = text) }
 
-    fun setDate(date: LocalDate?) = change { it.copy(date = date) }
+    /** The last day stays selected; leaving the task undated is what "Sem data" is for. */
+    fun toggleDate(date: LocalDate) = change { s ->
+        when {
+            date !in s.dates -> s.copy(dates = s.dates + date)
+            s.dates.size == 1 -> s
+            else -> s.copy(dates = s.dates - date)
+        }
+    }
+
+    /** At most one date from the picker at a time: a new pick replaces the previous one. */
+    fun pickDate(date: LocalDate) = change { s -> s.copy(dates = s.dates.filter { it in week }.toSet() + date) }
+
+    fun setNoDate() = change { it.copy(dates = emptySet(), weekly = false) }
+
+    fun setWeekly(on: Boolean) = change { s -> if (on && s.dates.isEmpty()) s else s.copy(weekly = on) }
 
     fun toggleUrgent() = change { it.copy(urgent = !it.urgent) }
 
@@ -131,16 +169,16 @@ class TaskSheetViewModel(
         viewModelScope.launch {
             try {
                 val steps = current.steps.mapIndexed { i, title -> StepDraft(meta[i].id, title) }
-                tasks.save(
-                    TaskDraft(
-                        id = args.taskId,
-                        title = current.title,
-                        notes = current.notes,
-                        dueDate = current.date,
-                        urgent = current.urgent,
-                        steps = steps,
-                    ),
+                val draft = TaskDraft(
+                    id = args.taskId,
+                    title = current.title,
+                    notes = current.notes,
+                    dueDate = current.dates.minOrNull(),
+                    urgent = current.urgent,
+                    steps = steps,
+                    seriesId = seriesId,
                 )
+                route(current, draft)
                 args.fromInboxId?.let { inbox.setState(it, InboxState.Processed) }
                 _state.update { it.copy(saved = true) }
             } catch (e: CancellationException) {
@@ -154,10 +192,59 @@ class TaskSheetViewModel(
         }
     }
 
+    private suspend fun route(current: TaskSheetState, draft: TaskDraft) {
+        val dates = current.dates.sorted()
+        val weekdays = dates.map { it.dayOfWeek }.toSet()
+        val occurrenceId = args.taskId
+        when {
+            current.isSeries && occurrenceId != null && current.weekly ->
+                series.saveSeries(occurrenceId, draft, weekdays, today)
+            current.isSeries && occurrenceId != null -> {
+                series.detach(occurrenceId, draft, today)
+                // The other picked days become plain copies, as they would for any task.
+                if (dates.size > 1) {
+                    val copy = draft.copy(id = null, seriesId = null, steps = draft.steps.map { it.copy(id = null) })
+                    series.saveCopies(copy, dates.drop(1).toSet())
+                }
+            }
+            current.weekly -> {
+                series.createSeries(draft, weekdays, start = dates.first(), today = today)
+                // The series takes over this task's days, so keeping it would show that day twice.
+                args.taskId?.let { tasks.delete(it) }
+            }
+            dates.size > 1 -> series.saveCopies(draft, dates.toSet())
+            else -> tasks.save(draft)
+        }
+    }
+
     fun delete() {
         val id = args.taskId ?: return
+        if (_state.value.isSeries) {
+            _state.update { it.copy(confirmDelete = true) }
+            return
+        }
         viewModelScope.launch {
             tasks.delete(id)
+            _state.update { it.copy(deleted = true) }
+        }
+    }
+
+    fun cancelDelete() = _state.update { it.copy(confirmDelete = false) }
+
+    fun deleteOnlyThisDay() {
+        val id = args.taskId ?: return
+        _state.update { it.copy(confirmDelete = false) }
+        viewModelScope.launch {
+            series.deleteOccurrence(id)
+            _state.update { it.copy(deleted = true) }
+        }
+    }
+
+    fun stopRepeating() {
+        val id = seriesId ?: return
+        _state.update { it.copy(confirmDelete = false) }
+        viewModelScope.launch {
+            series.stopSeries(id, today)
             _state.update { it.copy(deleted = true) }
         }
     }

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -75,7 +76,7 @@ fun TaskSheet(
     onClose: () -> Unit,
     sheetKey: String = args.taskId ?: args.fromInboxId ?: "new",
 ) {
-    val viewModel = koinViewModel<TaskSheetViewModel>(key = sheetKey) { parametersOf(args) }
+    val viewModel = koinViewModel<TaskSheetViewModel>(key = sheetKey) { parametersOf(args, today) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     var pickingDate by remember { mutableStateOf(false) }
     var confirmingDiscard by remember { mutableStateOf(false) }
@@ -139,12 +140,12 @@ fun TaskSheet(
                     choices.forEach { choice ->
                         when (choice) {
                             is DateChoice.On -> FilterChip(
-                                selected = state.date == choice.date,
-                                onClick = { viewModel.setDate(choice.date) },
+                                selected = choice.date in state.dates,
+                                onClick = { viewModel.toggleDate(choice.date) },
                                 label = { Text(choice.label) },
                             )
                             DateChoice.Pick -> {
-                                val picked = state.date?.takeIf { it !in quickDates }
+                                val picked = state.dates.firstOrNull { it !in quickDates }
                                 FilterChip(
                                     selected = picked != null,
                                     onClick = { pickingDate = true },
@@ -152,12 +153,16 @@ fun TaskSheet(
                                 )
                             }
                             DateChoice.NoDate -> FilterChip(
-                                selected = state.date == null,
-                                onClick = { viewModel.setDate(null) },
+                                selected = state.dates.isEmpty(),
+                                onClick = viewModel::setNoDate,
                                 label = { Text("Sem data") },
                             )
                         }
                     }
+                }
+
+                if (state.dates.isNotEmpty()) {
+                    WeeklyRow(weekly = state.weekly, onChange = viewModel::setWeekly)
                 }
 
                 UrgentRow(urgent = state.urgent, onToggle = viewModel::toggleUrgent)
@@ -203,12 +208,29 @@ fun TaskSheet(
 
     if (pickingDate) {
         DueDatePicker(
-            initial = state.date,
+            initial = state.dates.maxOrNull(),
             onPick = {
-                viewModel.setDate(it)
+                viewModel.pickDate(it)
                 pickingDate = false
             },
             onDismiss = { pickingDate = false },
+        )
+    }
+
+    if (state.confirmDelete) {
+        AlertDialog(
+            onDismissRequest = viewModel::cancelDelete,
+            title = { Text("Excluir só esse dia ou parar de repetir?") },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = viewModel::deleteOnlyThisDay) { Text("Só esse dia") }
+                    TextButton(
+                        onClick = viewModel::stopRepeating,
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text("Parar de repetir") }
+                    TextButton(onClick = viewModel::cancelDelete) { Text("Cancelar") }
+                }
+            },
         )
     }
 
@@ -230,6 +252,17 @@ fun TaskSheet(
 @Composable
 private fun SectionLabel(text: String) {
     Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun WeeklyRow(weekly: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { onChange(!weekly) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = weekly, onCheckedChange = onChange)
+        Text("Toda semana", style = MaterialTheme.typography.bodyLarge)
+    }
 }
 
 @Composable
