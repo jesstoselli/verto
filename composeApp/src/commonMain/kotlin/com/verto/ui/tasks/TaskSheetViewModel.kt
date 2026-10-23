@@ -7,7 +7,6 @@ import com.verto.data.repository.StepDraft
 import com.verto.data.repository.TaskDraft
 import com.verto.data.repository.TaskRepository
 import com.verto.domain.model.InboxState
-import com.verto.domain.model.StepEnergy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,8 +40,8 @@ class TaskSheetViewModel(
     private val inbox: InboxRepository,
 ) : ViewModel() {
 
-    // Kept beside the visible titles so a stored step keeps its id and energy through edits and reordering.
-    private data class StepMeta(val id: String?, val energy: StepEnergy)
+    // Kept beside the visible titles so a stored step keeps its id through edits and reordering.
+    private data class StepMeta(val id: String?)
 
     private val meta = mutableListOf<StepMeta>()
     private var saving = false
@@ -69,7 +68,7 @@ class TaskSheetViewModel(
                     _state.update { it.copy(deleted = true) }
                 } else {
                     meta.clear()
-                    meta += draft.steps.map { StepMeta(it.id, it.energy) }
+                    meta += draft.steps.map { StepMeta(it.id) }
                     _state.update {
                         it.copy(
                             title = draft.title,
@@ -102,7 +101,7 @@ class TaskSheetViewModel(
     /** `-1` inserts at the top, which is how the first step of an empty list is added. */
     fun addStepAfter(index: Int) = change { s ->
         val at = (index + 1).coerceIn(0, s.steps.size)
-        meta.add(at, StepMeta(null, StepEnergy.Low))
+        meta.add(at, StepMeta(null))
         s.copy(steps = s.steps.toMutableList().also { it.add(at, "") })
     }
 
@@ -127,7 +126,7 @@ class TaskSheetViewModel(
         if (saving) return
         saving = true
         viewModelScope.launch {
-            val steps = current.steps.mapIndexed { i, title -> StepDraft(meta[i].id, title, meta[i].energy) }
+            val steps = current.steps.mapIndexed { i, title -> StepDraft(meta[i].id, title) }
             tasks.save(
                 TaskDraft(
                     id = args.taskId,

@@ -4,7 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import com.verto.data.ZoneProvider
 import com.verto.data.repository.StepDraft
 import com.verto.data.repository.TaskDraft
-import com.verto.domain.model.StepEnergy
 import com.verto.ui.TestZone
 import com.verto.ui.ViewModelTest
 import com.verto.ui.uiAt
@@ -85,7 +84,7 @@ class TasksViewModelTest : ViewModelTest() {
                 null,
                 "Mudar de casa",
                 dueDate = oct(15),
-                steps = (1..4).map { StepDraft(null, "Passo $it", StepEnergy.Low) },
+                steps = (1..4).map { StepDraft(null, "Passo $it") },
             ),
         )
         val vm = viewModel()

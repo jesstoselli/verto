@@ -4,13 +4,9 @@ import com.verto.data.DataGraph
 import com.verto.data.remote.AuthSession
 import com.verto.data.remote.FakeVertoServer
 import com.verto.data.remote.InMemoryTokenStore
-import com.verto.data.repository.AnchorDraft
-import com.verto.data.repository.RoutineDraft
 import com.verto.data.repository.StepDraft
 import com.verto.data.repository.TaskDraft
-import com.verto.domain.model.EnergyLevel
 import com.verto.domain.model.InboxSource
-import com.verto.domain.model.StepEnergy
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,9 +16,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalTime
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -192,24 +185,8 @@ class SyncEngineTest {
     fun everything_reachesASecondPhone() = runTest {
         phone.inbox.capture("ideia solta", InboxSource.App)
         val taskId = phone.tasks.save(
-            TaskDraft(null, "Fazer IR", steps = listOf(StepDraft(null, "abrir site", StepEnergy.Low))),
+            TaskDraft(null, "Fazer IR", steps = listOf(StepDraft(null, "abrir site"))),
         )
-        val anchorId = phone.routines.saveAnchor(AnchorDraft(null, "Almocei", LocalTime(12, 0), LocalTime(14, 0)))
-        val routineId = phone.routines.saveRoutine(
-            RoutineDraft(
-                null,
-                "Caminhada",
-                anchorId,
-                DayOfWeek.entries.toSet(),
-                stepsA = listOf(StepDraft(null, "20 min", StepEnergy.Medium)),
-                stepsC = listOf(StepDraft(null, "até a esquina", StepEnergy.Low)),
-            ),
-        )
-        val day = LocalDate(2026, 10, 15)
-        phone.routines.tapAnchor(anchorId, day)
-        phone.routines.skip(routineId, day)
-        phone.days.setEnergy(day, EnergyLevel.Low)
-
         phone.engine().sync()
         otherPhone.engine().sync()
 
@@ -218,11 +195,6 @@ class SyncEngineTest {
         assertEquals(db1.inboxDao().active().toSet(), db2.inboxDao().active().toSet())
         assertEquals(db1.taskDao().get(taskId), db2.taskDao().get(taskId))
         assertEquals(db1.stepDao().observeActive().first().toSet(), db2.stepDao().observeActive().first().toSet())
-        assertEquals(db1.anchorDao().activeAnchors().toSet(), db2.anchorDao().activeAnchors().toSet())
-        assertEquals(db1.anchorDao().eventsOn(day.toString()).toSet(), db2.anchorDao().eventsOn(day.toString()).toSet())
-        assertEquals(db1.routineDao().getRoutine(routineId), db2.routineDao().getRoutine(routineId))
-        assertEquals(db1.routineDao().logFor(routineId, day.toString()), db2.routineDao().logFor(routineId, day.toString()))
-        assertEquals(db1.dayEnergyDao().latest(day.toString()), db2.dayEnergyDao().latest(day.toString()))
         assertTrue(db2.outboxDao().all().isEmpty())
     }
 
@@ -230,9 +202,9 @@ class SyncEngineTest {
     fun v1EraPayload_carriesItsUpdatedAtFromTheOutbox() = runTest {
         phone.db.outboxDao().enqueue(
             com.verto.data.db.OutboxEntity(
-                entityType = "anchor",
+                entityType = "inbox_item",
                 entityId = "22222222-2222-2222-2222-222222222222",
-                payload = """{"name":"Acordei","windowStart":"07:00","windowEnd":"09:00"}""",
+                payload = """{"text":"pão","createdAt":"2023-11-14T22:13:20Z","source":"app","state":"raw"}""",
                 deletedAt = null,
                 clientUpdatedAt = 1_700_000_000_000,
             ),
@@ -240,7 +212,7 @@ class SyncEngineTest {
 
         phone.engine().sync()
 
-        val sent = server.records.getValue("anchor" to "22222222-2222-2222-2222-222222222222").payload.jsonObject
+        val sent = server.records.getValue("inbox_item" to "22222222-2222-2222-2222-222222222222").payload.jsonObject
         assertEquals("2023-11-14T22:13:20Z", sent["updatedAt"]?.jsonPrimitive?.content)
     }
 

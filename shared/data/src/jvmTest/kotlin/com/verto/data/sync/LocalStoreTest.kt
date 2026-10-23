@@ -160,4 +160,32 @@ class LocalStoreTest {
         assertEquals("voltou", db.inboxDao().get("r1")?.text)
         assertTrue(store.parked().isEmpty())
     }
+
+    @Test
+    fun parkedRoutineRecords_areDropped() = runTest {
+        // An older build parked routine records it could not read; this build no longer keeps routines at all.
+        val parked = listOf(RemoteChange("routine", "r1", "{}", null), RemoteChange("anchor", "a1", "{}", null))
+        db.syncStateDao().put(SyncStateEntity(LocalStore.PARKED, SyncJson.encodeToString(parked)))
+
+        store.applyRemote(emptyList(), cursor = 4, receivedAt = 0)
+
+        assertTrue(store.parked().isEmpty())
+        assertEquals(4, store.cursor())
+    }
+
+    @Test
+    fun routineRecords_areIgnoredNotParked() = runTest {
+        store.applyRemote(
+            listOf(
+                RemoteChange("routine_log", "l1", "{}", null),
+                RemoteChange("day_energy", "d1", "{}", 5_000),
+                RemoteChange("step", "s1", """{"taskId":null,"routineId":"r","plan":"a","order":0,"title":"alongar","energy":"low","doneAt":null}""", null),
+            ),
+            cursor = 5,
+            receivedAt = 0,
+        )
+
+        assertTrue(store.parked().isEmpty())
+        assertNull(db.stepDao().get("s1"))
+    }
 }

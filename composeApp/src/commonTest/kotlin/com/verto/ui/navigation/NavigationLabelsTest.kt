@@ -6,6 +6,6 @@ import kotlin.test.assertEquals
 class NavigationLabelsTest {
     @Test
     fun primaryTabs_useApprovedLabelsInOrder() {
-        assertEquals(listOf("Agora", "Rascunho", "Trajeto"), PrimaryTab.entries.map { it.label })
+        assertEquals(listOf("Tarefas", "Rascunho"), PrimaryTab.entries.map { it.label })
     }
 }

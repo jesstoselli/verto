@@ -4,7 +4,6 @@ import com.verto.data.repository.StepDraft
 import com.verto.data.repository.TaskDraft
 import com.verto.domain.model.InboxSource
 import com.verto.domain.model.InboxState
-import com.verto.domain.model.StepEnergy
 import com.verto.ui.ViewModelTest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -46,7 +45,7 @@ class TaskSheetViewModelTest : ViewModelTest() {
     fun edit_loadsTheTask_andMarksDirtyOnChange() = runTest {
         val id = graph.tasks.save(
             TaskDraft(null, "Ligar pro dentista", notes = "de manhã", dueDate = day, urgent = true,
-                steps = listOf(StepDraft(null, "achar número", StepEnergy.Low))),
+                steps = listOf(StepDraft(null, "achar número"))),
         )
         val vm = viewModel(TaskSheetArgs(taskId = id, initialDate = null))
 
@@ -63,9 +62,9 @@ class TaskSheetViewModelTest : ViewModelTest() {
     }
 
     @Test
-    fun edit_keepsStepIdsAndEnergy_throughReorder() = runTest {
+    fun edit_keepsStepIds_throughReorder() = runTest {
         val id = graph.tasks.save(
-            TaskDraft(null, "Mudança", steps = listOf(StepDraft(null, "a", StepEnergy.Hyperfocus), StepDraft(null, "b", StepEnergy.Low))),
+            TaskDraft(null, "Mudança", steps = listOf(StepDraft(null, "a"), StepDraft(null, "b"))),
         )
         val before = graph.tasks.draftFor(id)!!.steps
         val vm = viewModel(TaskSheetArgs(taskId = id, initialDate = null))
@@ -78,7 +77,6 @@ class TaskSheetViewModelTest : ViewModelTest() {
         val after = graph.tasks.draftFor(id)!!.steps
         assertEquals(listOf("b", "a"), after.map { it.title })
         assertEquals(before.reversed().map { it.id }, after.map { it.id })
-        assertEquals(listOf(StepEnergy.Low, StepEnergy.Hyperfocus), after.map { it.energy })
     }
 
     @Test

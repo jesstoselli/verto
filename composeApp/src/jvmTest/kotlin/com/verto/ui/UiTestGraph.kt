@@ -2,13 +2,8 @@ package com.verto.ui
 
 import com.verto.data.IdGenerator
 import com.verto.data.db.inMemoryVertoDatabase
-import com.verto.data.repository.DayRepository
 import com.verto.data.repository.InboxRepository
-import com.verto.data.repository.ResetRepository
-import com.verto.data.repository.RoutineRepository
-import com.verto.data.repository.StepRepository
 import com.verto.data.repository.TaskRepository
-import com.verto.data.repository.UsageTracker
 import com.verto.data.settings.InMemorySettingsStore
 import com.verto.data.settings.SettingsRepository
 import com.verto.data.sync.LocalStore
@@ -55,11 +50,6 @@ class UiTestGraph(start: Instant = uiAt(15, 10)) {
     val store = LocalStore(db)
     val inbox = InboxRepository(store, clock, ids)
     val tasks = TaskRepository(store, clock, ids)
-    val routines = RoutineRepository(store, clock, ids, { TestZone }, settings)
-    val days = DayRepository(store, clock, ids)
-    val steps = StepRepository(store, clock, ids)
-    val reset = ResetRepository(store, clock)
-    val usage = UsageTracker(store, settings, clock)
 
     /** Moves both the repositories' clock and the screen's ticker. */
     fun advanceTo(instant: Instant) {

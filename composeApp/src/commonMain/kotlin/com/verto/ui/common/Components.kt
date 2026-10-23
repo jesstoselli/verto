@@ -38,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.verto.domain.model.StepEnergy
 import com.verto.ui.theme.dataText
 
 @Composable
@@ -175,26 +174,6 @@ fun BrandListRow(
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun StepCheckRow(title: String, checked: Boolean, energy: StepEnergy, onToggle: () -> Unit) {
-    Surface(
-        onClick = onToggle,
-        modifier = Modifier.fillMaxWidth(),
-        color = Color.Transparent,
-        shape = MaterialTheme.shapes.small,
-    ) {
-        Row(
-            Modifier.padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Checkbox(checked = checked, onCheckedChange = { onToggle() })
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Text(energy.label(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

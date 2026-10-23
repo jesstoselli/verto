@@ -4,11 +4,9 @@ import com.verto.data.IdGenerator
 import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
 import com.verto.data.sync.LocalStore
-import com.verto.data.sync.toEnum
-import com.verto.data.sync.wire
+import com.verto.data.sync.LOW_ENERGY
 import com.verto.data.toDomain
 import com.verto.data.toEntity
-import com.verto.domain.model.DueKind
 import com.verto.domain.model.Step
 import com.verto.domain.model.Task
 import com.verto.domain.rules.TaskRules
@@ -28,7 +26,6 @@ class TaskRepository(
 
     fun observeTasks(): Flow<List<Task>> = taskDao.observeActive().map { rows -> rows.map { it.toDomain() } }
 
-    /** Task and routine steps alike; callers filter by owner. */
     fun observeAllSteps(): Flow<List<Step>> = stepDao.observeActive().map { rows -> rows.map { it.toDomain() } }
 
     suspend fun draftFor(id: String): TaskDraft? {
@@ -39,9 +36,7 @@ class TaskRepository(
             notes = row.notes,
             dueDate = row.dueDate?.let { LocalDate.parse(it) },
             urgent = row.urgent,
-            dueKind = row.dueKind?.toEnum<DueKind>(),
-            pinnedToToday = row.pinnedToToday,
-            steps = stepDao.forTask(id).map { StepDraft(it.id, it.title, it.energy.toEnum()) },
+            steps = stepDao.forTask(id).map { StepDraft(it.id, it.title) },
             done = row.doneAt != null,
         )
     }
@@ -66,7 +61,7 @@ class TaskRepository(
                     plan = null,
                     order = index,
                     title = step.title.trim(),
-                    energy = step.energy.wire(),
+                    energy = LOW_ENERGY,
                     doneAt = current.firstOrNull { it.id == step.id }?.doneAt,
                     updatedAt = nowMs,
                     deletedAt = null,
@@ -86,8 +81,6 @@ class TaskRepository(
                 title = draft.title.trim(),
                 notes = draft.notes?.trim()?.ifBlank { null },
                 dueDate = draft.dueDate,
-                dueKind = draft.dueKind?.takeIf { draft.dueDate != null },
-                pinnedToToday = draft.pinnedToToday,
                 doneAt = existing?.doneAt?.let { Instant.fromEpochMilliseconds(it) },
                 urgent = draft.urgent,
                 position = position,
@@ -100,8 +93,6 @@ class TaskRepository(
         }
         return id
     }
-
-    suspend fun setPinned(id: String, pinned: Boolean) = update(id) { it.copy(pinnedToToday = pinned) }
 
     /** Finishing checks every open step, so the list never shows a done task with unchecked steps. */
     suspend fun setDone(id: String, done: Boolean) {
@@ -126,18 +117,12 @@ class TaskRepository(
         }
     }
 
-    suspend fun toggleStep(stepId: String) = setStep(stepId, checkOnly = false)
-
-    /** "Feito" in Só 1 coisa: only ever checks, so a second tap cannot undo it. */
-    suspend fun checkStep(stepId: String) = setStep(stepId, checkOnly = true)
-
-    private suspend fun setStep(stepId: String, checkOnly: Boolean) {
+    suspend fun toggleStep(stepId: String) {
         val now = clock.now()
         val nowMs = now.toEpochMilliseconds()
         store.write {
             val step = stepDao.get(stepId) ?: return@write
             val taskId = step.taskId ?: return@write
-            if (checkOnly && step.doneAt != null) return@write
             put(step.copy(doneAt = if (step.doneAt == null) nowMs else null, updatedAt = nowMs))
             val task = taskDao.get(taskId) ?: return@write
             val doneAt = TaskRules.doneAtAfterStepChange(task.toDomain(), stepDao.forTask(taskId).map { it.toDomain() }, now)
@@ -152,14 +137,6 @@ class TaskRepository(
         store.write {
             taskDao.get(id)?.let { put(it.copy(deletedAt = nowMs, updatedAt = nowMs)) }
             stepDao.forTask(id).forEach { put(it.copy(deletedAt = nowMs, updatedAt = nowMs)) }
-        }
-    }
-
-    private suspend fun update(id: String, change: (TaskEntity) -> TaskEntity) {
-        val nowMs = clock.now().toEpochMilliseconds()
-        store.write {
-            val row = taskDao.get(id) ?: return@write
-            put(change(row).copy(updatedAt = nowMs))
         }
     }
 }

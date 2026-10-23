@@ -19,11 +19,7 @@ val BettaLagoon = Color(0xFF6EB7CC)
 val BettaInk = Color(0xFF1A1231)
 val BettaMist = Color(0xFFF6F2F9)
 
-val EnergyPink = BettaBlush
-val OnEnergyPink = Color(0xFF4A1A1E)
 val TaskAccent = BettaLagoon
-val RoutineAccent = BettaViolet
-val AnchorAccent = BettaOrchid
 
 // Urgent is its own signal, independent of the due date, so it gets a colour no other state uses.
 val UrgentCoral = Color(0xFFFF6B7A)

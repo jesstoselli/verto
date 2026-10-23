@@ -12,9 +12,8 @@ class VertoSettingsTest {
         val settings = VertoSettings()
 
         assertEquals(LocalTime(4, 0), settings.dayStartsAt)
-        assertEquals(4.days, settings.absenceThreshold)
         assertEquals(3.days, settings.incubationAfter)
-        assertEquals(3, settings.pinnedSoftLimit)
-        assertEquals(3, settings.deadlineHorizonDays)
+        assertEquals(LocalTime(22, 0), settings.quietStart)
+        assertEquals(LocalTime(8, 0), settings.quietEnd)
     }
 }

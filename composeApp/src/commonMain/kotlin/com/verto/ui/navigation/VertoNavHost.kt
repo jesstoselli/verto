@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Create
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -35,21 +34,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.toRoute
 import com.verto.ui.account.AccountScreen
-import com.verto.ui.editor.AnchorEditorScreen
-import com.verto.ui.editor.RoutineEditorScreen
-import com.verto.ui.editor.TaskEditorScreen
 import com.verto.ui.inbox.InboxScreen
-import com.verto.ui.plan.PlanScreen
 import com.verto.ui.settings.SettingsScreen
-import com.verto.ui.today.TodayScreen
+import com.verto.ui.tasks.TasksScreen
 import kotlin.reflect.KClass
 
 internal enum class PrimaryTab(val route: Any, val routeClass: KClass<*>, val label: String, val icon: ImageVector) {
-    Today(TodayRoute, TodayRoute::class, "Agora", Icons.Filled.Home),
+    Tasks(TasksRoute, TasksRoute::class, "Tarefas", Icons.AutoMirrored.Filled.List),
     Inbox(InboxRoute, InboxRoute::class, "Rascunho", Icons.Filled.Create),
-    Plan(PlanRoute, PlanRoute::class, "Trajeto", Icons.AutoMirrored.Filled.List),
 }
 
 @Composable
@@ -59,7 +52,7 @@ fun VertoNavHost() {
     val destination = entry?.destination
     val showTabs = PrimaryTab.entries.any { destination?.hasRoute(it.routeClass) == true }
 
-    // Editors bring their own Scaffold; tab screens pad the status bar themselves.
+    // Ajustes and Conta bring their own Scaffold; tab screens pad the status bar themselves.
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
@@ -110,7 +103,7 @@ fun VertoNavHost() {
     ) { padding ->
         NavHost(
             navController = nav,
-            startDestination = TodayRoute,
+            startDestination = TasksRoute,
             modifier = Modifier.padding(padding),
             // Low-stimulus: screens swap without motion.
             enterTransition = { EnterTransition.None },
@@ -118,35 +111,8 @@ fun VertoNavHost() {
             popEnterTransition = { EnterTransition.None },
             popExitTransition = { ExitTransition.None },
         ) {
-            composable<TodayRoute> { TodayScreen(onOpenTask = { nav.navigate(TaskEditorRoute(it)) }) }
-            composable<InboxRoute> {
-                InboxScreen(onMakeRoutine = { inboxId -> nav.navigate(RoutineEditorRoute(fromInboxId = inboxId)) })
-            }
-            composable<PlanRoute> {
-                PlanScreen(
-                    onOpenTask = { nav.navigate(TaskEditorRoute(it)) },
-                    onOpenRoutine = { nav.navigate(RoutineEditorRoute(routineId = it)) },
-                    onOpenAnchor = { nav.navigate(AnchorEditorRoute(it)) },
-                    onOpenSettings = { nav.navigate(SettingsRoute) },
-                )
-            }
-            composable<TaskEditorRoute> { backStackEntry ->
-                val route = backStackEntry.toRoute<TaskEditorRoute>()
-                TaskEditorScreen(route.taskId, onClose = { nav.popBackStack() })
-            }
-            composable<RoutineEditorRoute> { backStackEntry ->
-                val route = backStackEntry.toRoute<RoutineEditorRoute>()
-                RoutineEditorScreen(
-                    routineId = route.routineId,
-                    fromInboxId = route.fromInboxId,
-                    onNewAnchor = { nav.navigate(AnchorEditorRoute()) },
-                    onClose = { nav.popBackStack() },
-                )
-            }
-            composable<AnchorEditorRoute> { backStackEntry ->
-                val route = backStackEntry.toRoute<AnchorEditorRoute>()
-                AnchorEditorScreen(route.anchorId, onClose = { nav.popBackStack() })
-            }
+            composable<TasksRoute> { TasksScreen(onOpenSettings = { nav.navigate(SettingsRoute) }) }
+            composable<InboxRoute> { InboxScreen() }
             composable<AccountRoute> { AccountScreen(onClose = { nav.popBackStack() }) }
             composable<SettingsRoute> {
                 SettingsScreen(onOpenAccount = { nav.navigate(AccountRoute) }, onClose = { nav.popBackStack() })

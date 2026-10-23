@@ -1,7 +1,6 @@
 package com.verto.domain.rules
 
 import com.verto.domain.model.Step
-import com.verto.domain.model.StepOwner
 import com.verto.domain.model.Task
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -49,9 +48,7 @@ object TaskListRules {
             doneAt == null || LogicalDay.of(doneAt, zone, dayStartsAt) == today
         }
 
-        val stepsByTask = steps
-            .mapNotNull { step -> (step.owner as? StepOwner.OfTask)?.let { it.taskId to step } }
-            .groupBy({ it.first }, { it.second })
+        val stepsByTask = steps.groupBy { it.taskId }
 
         fun itemsOf(list: List<Task>) = list
             .sortedWith(compareBy<Task> { it.position }.thenBy { it.id })

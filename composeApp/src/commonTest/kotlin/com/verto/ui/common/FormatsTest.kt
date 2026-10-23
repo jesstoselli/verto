@@ -4,7 +4,6 @@ import androidx.compose.ui.text.AnnotatedString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
@@ -15,13 +14,6 @@ class FormatsTest {
     @Test
     fun longPt_readsLikeACalendar() {
         assertEquals("quinta, 15 de outubro", oct15.longPt())
-    }
-
-    @Test
-    fun deadlineLabel_isNeutralForEveryCase() {
-        assertEquals("prazo era dia 12/10", deadlineLabel(LocalDate(2026, 10, 12), oct15))
-        assertEquals("prazo é hoje", deadlineLabel(oct15, oct15))
-        assertEquals("prazo dia 18/10", deadlineLabel(LocalDate(2026, 10, 18), oct15))
     }
 
     @Test
@@ -37,12 +29,6 @@ class FormatsTest {
         assertNull(parseClock("12:60"))
         assertNull(parseClock("almoço"))
         assertNull(parseClock(""))
-    }
-
-    @Test
-    fun weekdaysLabel_namesEveryDayOnlyWhenNeeded() {
-        assertEquals("todo dia", DayOfWeek.entries.toSet().label())
-        assertEquals("seg · qua · sex", setOf(DayOfWeek.FRIDAY, DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY).label())
     }
 
     @Test

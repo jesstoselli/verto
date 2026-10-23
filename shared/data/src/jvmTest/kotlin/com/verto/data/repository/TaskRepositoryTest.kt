@@ -1,8 +1,7 @@
 package com.verto.data.repository
 
 import com.verto.data.DataGraph
-import com.verto.domain.model.DueKind
-import com.verto.domain.model.StepEnergy
+import com.verto.data.db.TaskEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -21,7 +20,7 @@ class TaskRepositoryTest {
     @AfterTest
     fun close() = graph.db.close()
 
-    private fun step(title: String, id: String? = null) = StepDraft(id, title, StepEnergy.Low)
+    private fun step(title: String, id: String? = null) = StepDraft(id, title)
 
     private suspend fun task(id: String) = tasks.observeTasks().first().single { it.id == id }
 
@@ -34,10 +33,14 @@ class TaskRepositoryTest {
     }
 
     @Test
-    fun save_withoutDate_dropsTheDueKind() = runTest {
-        val id = tasks.save(TaskDraft(null, "Ligar", dueKind = DueKind.Hard))
+    fun save_clearsTheLegacyPin() = runTest {
+        graph.db.taskDao().upsert(TaskEntity("t1", "Ligar", null, null, "hard", true, null, 1_000, null))
 
-        assertNull(task(id).dueKind)
+        tasks.save(tasks.draftFor("t1")!!.copy(title = "Ligar pro banco"))
+
+        val row = graph.db.taskDao().get("t1")!!
+        assertEquals(false, row.pinnedToToday)
+        assertNull(row.dueKind)
     }
 
     @Test

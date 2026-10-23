@@ -8,7 +8,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
-/** Drives "now" for screens that change with the clock (anchor windows, the 04:00 day turn). */
+/** Drives "now" for screens that change with the clock (the 04:00 day turn). */
 fun interface Ticker {
     fun ticks(): Flow<Instant>
 }

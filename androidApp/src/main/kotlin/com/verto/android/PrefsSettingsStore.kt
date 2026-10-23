@@ -4,7 +4,6 @@ import android.content.Context
 import com.verto.data.settings.SettingsStore
 import com.verto.domain.VertoSettings
 import kotlinx.datetime.LocalTime
-import kotlin.time.Duration.Companion.days
 
 /** Only the values Ajustes edits are stored; the rest keep their defaults. Included in backups on purpose. */
 class PrefsSettingsStore(context: Context) : SettingsStore {
@@ -17,7 +16,6 @@ class PrefsSettingsStore(context: Context) : SettingsStore {
         return try {
             defaults.copy(
                 dayStartsAt = LocalTime.parse(prefs.getString(DAY_STARTS_AT, null) ?: return null),
-                absenceThreshold = prefs.getInt(ABSENCE_DAYS, defaults.absenceThreshold.inWholeDays.toInt()).days,
                 quietStart = LocalTime.parse(prefs.getString(QUIET_START, null) ?: defaults.quietStart.toString()),
                 quietEnd = LocalTime.parse(prefs.getString(QUIET_END, null) ?: defaults.quietEnd.toString()),
             )
@@ -28,8 +26,9 @@ class PrefsSettingsStore(context: Context) : SettingsStore {
 
     override fun save(settings: VertoSettings) {
         prefs.edit()
+            // Left behind by the removed "Volta depois de um tempo" setting.
+            .remove(LEGACY_ABSENCE_DAYS)
             .putString(DAY_STARTS_AT, settings.dayStartsAt.toString())
-            .putInt(ABSENCE_DAYS, settings.absenceThreshold.inWholeDays.toInt())
             .putString(QUIET_START, settings.quietStart.toString())
             .putString(QUIET_END, settings.quietEnd.toString())
             .apply()
@@ -37,7 +36,7 @@ class PrefsSettingsStore(context: Context) : SettingsStore {
 
     private companion object {
         const val DAY_STARTS_AT = "day_starts_at"
-        const val ABSENCE_DAYS = "absence_days"
+        const val LEGACY_ABSENCE_DAYS = "absence_days"
         const val QUIET_START = "quiet_start"
         const val QUIET_END = "quiet_end"
     }

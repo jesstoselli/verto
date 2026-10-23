@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,17 +35,23 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.verto.domain.model.InboxItem
 import com.verto.ui.common.EmptyState
 import com.verto.ui.common.FoldedSurface
 import com.verto.ui.common.ScreenHeader
 import com.verto.ui.common.SectionHeader
+import com.verto.ui.tasks.TaskSheet
+import com.verto.ui.tasks.TaskSheetArgs
 import com.verto.ui.theme.BettaPeriwinkle
 import org.koin.compose.viewmodel.koinViewModel
 import com.verto.ui.theme.fieldText
 
 @Composable
-fun InboxScreen(onMakeRoutine: (String) -> Unit, viewModel: InboxViewModel = koinViewModel()) {
+fun InboxScreen(viewModel: InboxViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var sheetItem by remember { mutableStateOf<InboxItem?>(null) }
+    // A fresh key per opening, so a sheet closed without saving never comes back with stale edits.
+    var sheetCount by remember { mutableIntStateOf(0) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
@@ -101,8 +108,10 @@ fun InboxScreen(onMakeRoutine: (String) -> Unit, viewModel: InboxViewModel = koi
                 text = item.text,
                 muted = false,
                 actions = listOf(
-                    "Virar tarefa" to { viewModel.toTask(item) },
-                    "Virar rotina" to { onMakeRoutine(item.id) },
+                    "Virar tarefa" to {
+                        sheetCount++
+                        sheetItem = item
+                    },
                     "Incubar" to { viewModel.incubate(item.id) },
                     "Descartar" to { viewModel.discard(item.id) },
                 ),
@@ -131,6 +140,17 @@ fun InboxScreen(onMakeRoutine: (String) -> Unit, viewModel: InboxViewModel = koi
                 )
             }
         }
+    }
+
+    val item = sheetItem
+    val today = state.today
+    if (item != null && today != null) {
+        TaskSheet(
+            args = TaskSheetArgs(initialTitle = item.text, initialDate = today, fromInboxId = item.id),
+            today = today,
+            onClose = { sheetItem = null },
+            sheetKey = "inbox-${item.id}-$sheetCount",
+        )
     }
 }
 

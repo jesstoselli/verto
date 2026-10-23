@@ -1,5 +1,7 @@
 package com.verto.data.db
 
+import androidx.room.useReaderConnection
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import com.verto.data.sync.LocalStore
@@ -11,6 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class MigrationTest {
 
@@ -54,8 +57,47 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun version3Database_dropsRoutinesKeepsTasks() = runTest {
+        val file = File.createTempFile("verto-v3", ".db").apply { delete() }
+        try {
+            createDatabase(file, 3) {
+                execSQL(
+                    "INSERT INTO steps (id, taskId, routineId, plan, position, title, energy, doneAt, updatedAt, deletedAt) " +
+                        "VALUES ('s1', 't1', NULL, NULL, 0, 'juntar recibos', 'low', NULL, 1000, NULL)",
+                )
+                execSQL(
+                    "INSERT INTO steps (id, taskId, routineId, plan, position, title, energy, doneAt, updatedAt, deletedAt) " +
+                        "VALUES ('s2', NULL, 'r1', 'a', 0, 'alongar', 'low', NULL, 1000, NULL)",
+                )
+                execSQL("INSERT INTO anchors (id, name, windowStart, windowEnd, updatedAt, deletedAt) VALUES ('a1', 'Almocei', '12:00', '14:00', 1000, NULL)")
+            }
+
+            val db = vertoDatabase(file)
+            try {
+                assertEquals("Fazer IR", db.taskDao().get("t1")?.title)
+                assertEquals(listOf("s1"), db.stepDao().forTask("t1").map { it.id })
+                assertNull(db.stepDao().get("s2"))
+                assertEquals(emptyList(), tablesNamed(db, "anchors", "anchor_events", "routines", "routine_logs", "day_energy"))
+                // Removing the routines locally must not reach the server as deletions.
+                assertEquals(listOf("task" to "t1"), db.outboxDao().all().map { it.entityType to it.entityId })
+            } finally {
+                db.close()
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    private suspend fun tablesNamed(db: VertoDatabase, vararg names: String): List<String> =
+        db.useReaderConnection { connection ->
+            connection.usePrepared("SELECT name FROM sqlite_master WHERE type = 'table'") { statement ->
+                buildList { while (statement.step()) add(statement.getText(0)) }
+            }
+        }.filter { it in names }
+
     /** Builds the exact database an earlier version shipped, from its exported schema, with one task in it. */
-    private fun createDatabase(file: File, version: Int) {
+    private fun createDatabase(file: File, version: Int, seed: SQLiteConnection.() -> Unit = {}) {
         val schema = Json.parseToJsonElement(File("schemas/com.verto.data.db.VertoDatabase/$version.json").readText())
             .jsonObject.getValue("database").jsonObject
         val connection = BundledSQLiteDriver().open(file.absolutePath)
@@ -77,6 +119,7 @@ class MigrationTest {
                 "INSERT INTO outbox (entityType, entityId, payload, deletedAt, clientUpdatedAt) " +
                     "VALUES ('task', 't1', '{}', NULL, 1000)",
             )
+            connection.seed()
             connection.execSQL("PRAGMA user_version = $version")
         } finally {
             connection.close()

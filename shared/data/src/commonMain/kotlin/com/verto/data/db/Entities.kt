@@ -16,6 +16,7 @@ data class InboxItemEntity(
     val deletedAt: Long?,
 )
 
+// dueKind and pinnedToToday are legacy columns kept for the one-off move of pinned tasks onto a date.
 @Entity(tableName = "tasks")
 data class TaskEntity(
     @PrimaryKey val id: String,
@@ -31,6 +32,7 @@ data class TaskEntity(
     @ColumnInfo(defaultValue = "0") val position: Int = 0,
 )
 
+// routineId, plan and energy are legacy columns: new writes leave them null / "low", but the table keeps them.
 @Entity(tableName = "steps", indices = [Index("taskId"), Index("routineId")])
 data class StepEntity(
     @PrimaryKey val id: String,
@@ -42,57 +44,6 @@ data class StepEntity(
     val title: String,
     val energy: String,
     val doneAt: Long?,
-    val updatedAt: Long,
-    val deletedAt: Long?,
-)
-
-@Entity(tableName = "anchors")
-data class AnchorEntity(
-    @PrimaryKey val id: String,
-    val name: String,
-    val windowStart: String,
-    val windowEnd: String,
-    val updatedAt: Long,
-    val deletedAt: Long?,
-)
-
-@Entity(tableName = "anchor_events", indices = [Index(value = ["anchorId", "day"])])
-data class AnchorEventEntity(
-    @PrimaryKey val id: String,
-    val anchorId: String,
-    val day: String,
-    val triggeredAt: Long,
-    val source: String,
-    val updatedAt: Long,
-    val deletedAt: Long?,
-)
-
-@Entity(tableName = "routines", indices = [Index("anchorId")])
-data class RoutineEntity(
-    @PrimaryKey val id: String,
-    val name: String,
-    val anchorId: String,
-    val weekdays: String,
-    val updatedAt: Long,
-    val deletedAt: Long?,
-)
-
-@Entity(tableName = "routine_logs", indices = [Index(value = ["routineId", "day"])])
-data class RoutineLogEntity(
-    @PrimaryKey val id: String,
-    val routineId: String,
-    val day: String,
-    val outcome: String,
-    val updatedAt: Long,
-    val deletedAt: Long?,
-)
-
-@Entity(tableName = "day_energy", indices = [Index("day")])
-data class DayEnergyEntity(
-    @PrimaryKey val id: String,
-    val day: String,
-    val level: String,
-    val setAt: Long,
     val updatedAt: Long,
     val deletedAt: Long?,
 )
