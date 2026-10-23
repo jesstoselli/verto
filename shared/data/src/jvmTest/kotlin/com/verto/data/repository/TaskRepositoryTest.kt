@@ -4,6 +4,7 @@ import com.verto.data.DataGraph
 import com.verto.data.db.TaskEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -112,6 +113,7 @@ class TaskRepositoryTest {
 
     private val oct16 = LocalDate(2026, 10, 16)
     private val oct17 = LocalDate(2026, 10, 17)
+    private val oct23 = LocalDate(2026, 10, 23)
 
     private suspend fun position(id: String) = task(id).position
 
@@ -164,6 +166,53 @@ class TaskRepositoryTest {
         val b = tasks.save(TaskDraft(null, "b"))
 
         assertEquals(listOf(0, 1), listOf(position(a), position(b)))
+    }
+
+    private fun seriesRecord(id: String, position: Int) =
+        TaskEntity(id, "Academia", null, null, null, false, null, 1_000, null, false, position, repeatDays = "2", seriesStart = "2026-10-20")
+
+    @Test
+    fun save_noDate_ignoresSeriesRecords() = runTest {
+        // A series record is undated too, but it never shows in "Sem pressa".
+        graph.db.taskDao().upsert(seriesRecord("s1", 5))
+
+        val a = tasks.save(TaskDraft(null, "a"))
+
+        assertEquals(0, position(a))
+    }
+
+    @Test
+    fun save_noDate_renumberingLeavesSeriesRecordsAlone() = runTest {
+        graph.db.taskDao().upsert(seriesRecord("s1", 3))
+        graph.db.taskDao().upsert(TaskEntity("legacy", "Banco", null, null, null, false, null, 1_000, null, false, Int.MAX_VALUE))
+
+        val a = tasks.save(TaskDraft(null, "a"))
+
+        assertEquals(listOf(0, 1), listOf(position("legacy"), position(a)))
+        assertEquals(3, graph.db.taskDao().get("s1")!!.position)
+        assertTrue(graph.db.outboxDao().all().none { it.entityId == "s1" })
+    }
+
+    @Test
+    fun draftFor_occurrence_exposesItsSeries() = runTest {
+        val sid = graph.series.createSeries(TaskDraft(null, "Academia"), setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY), oct23, oct23)
+        val occurrence = graph.db.taskDao().active().first { it.seriesId == sid }.id
+
+        val draft = tasks.draftFor(occurrence)!!
+
+        assertEquals(sid, draft.seriesId)
+        assertEquals(setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY), draft.repeatDays)
+        assertNull(tasks.draftFor(tasks.save(TaskDraft(null, "solta")))!!.seriesId)
+    }
+
+    @Test
+    fun save_keepsTheSeriesLink() = runTest {
+        val sid = graph.series.createSeries(TaskDraft(null, "Academia"), setOf(DayOfWeek.TUESDAY), oct23, oct23)
+        val occurrence = graph.db.taskDao().active().first { it.seriesId == sid }.id
+
+        tasks.save(tasks.draftFor(occurrence)!!.copy(title = "Academia cedo"))
+
+        assertEquals(sid, graph.db.taskDao().get(occurrence)!!.seriesId)
     }
 
     @Test

@@ -33,9 +33,12 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE id = :id")
     suspend fun get(id: String): TaskEntity?
 
-    // "IS" so a null date matches the undated ("Sem pressa") group too.
-    @Query("SELECT MAX(position) FROM tasks WHERE deletedAt IS NULL AND dueDate IS :dueDate AND id != :excludingId")
+    // "IS" so a null date matches the undated ("Sem pressa") group too; series records are undated but never listed.
+    @Query("SELECT MAX(position) FROM tasks WHERE deletedAt IS NULL AND repeatDays IS NULL AND dueDate IS :dueDate AND id != :excludingId")
     suspend fun maxPositionOn(dueDate: String?, excludingId: String): Int?
+
+    @Query("SELECT * FROM tasks WHERE deletedAt IS NULL AND seriesId = :seriesId")
+    suspend fun occurrencesOf(seriesId: String): List<TaskEntity>
 
     @Upsert
     suspend fun upsert(entity: TaskEntity)

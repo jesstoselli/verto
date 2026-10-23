@@ -5,9 +5,12 @@ import com.verto.data.SystemZone
 import com.verto.data.UuidIdGenerator
 import com.verto.data.ZoneProvider
 import com.verto.data.remote.AuthSession
+import com.verto.data.remote.TokenStore
 import com.verto.data.remote.VertoApi
+import com.verto.data.repository.GenerationGate
 import com.verto.data.repository.InboxRepository
 import com.verto.data.repository.LegacyTaskMigration
+import com.verto.data.repository.SeriesRepository
 import com.verto.data.repository.TaskRepository
 import com.verto.data.settings.SettingsRepository
 import com.verto.data.sync.LocalStore
@@ -43,6 +46,13 @@ val vertoModule = module {
     single { LocalStore(get()) }
     singleOf(::InboxRepository)
     singleOf(::TaskRepository)
+    // Signed out there is no server to clobber; signed in, wait for the first pull (cursor > 0).
+    single {
+        val tokens = get<TokenStore>()
+        val store = get<LocalStore>()
+        GenerationGate { tokens.load() == null || store.cursor() > 0 }
+    }
+    singleOf(::SeriesRepository)
     single { VertoApi(get()) }
     single { AuthSession(get(), get()) }
     single { LegacyTaskMigration(get(), get(), get(), get()) }

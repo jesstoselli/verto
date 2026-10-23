@@ -1,7 +1,9 @@
 package com.verto.data
 
 import com.verto.data.db.inMemoryVertoDatabase
+import com.verto.data.repository.GenerationGate
 import com.verto.data.repository.InboxRepository
+import com.verto.data.repository.SeriesRepository
 import com.verto.data.repository.TaskRepository
 import com.verto.data.sync.LocalStore
 import com.verto.domain.VertoSettings
@@ -37,4 +39,6 @@ class DataGraph(start: Instant = localAt(15, 10)) {
     val store = LocalStore(db)
     val inbox = InboxRepository(store, clock, ids)
     val tasks = TaskRepository(store, clock, ids)
+    var generationOpen = true
+    val series = SeriesRepository(store, clock, ids, GenerationGate { generationOpen })
 }

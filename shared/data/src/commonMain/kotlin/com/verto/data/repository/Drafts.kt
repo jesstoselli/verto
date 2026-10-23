@@ -1,5 +1,6 @@
 package com.verto.data.repository
 
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 
 data class StepDraft(val id: String?, val title: String)
@@ -13,4 +14,7 @@ data class TaskDraft(
     val steps: List<StepDraft> = emptyList(),
     /** Read-only on load; finishing a task goes through [TaskRepository.setDone]. */
     val done: Boolean = false,
+    /** Read-only on load: the series an occurrence belongs to, and that series' weekdays. */
+    val seriesId: String? = null,
+    val repeatDays: Set<DayOfWeek> = emptySet(),
 )

@@ -1,0 +1,234 @@
+package com.verto.data.repository
+
+import com.verto.data.DeterministicIds
+import com.verto.data.IdGenerator
+import com.verto.data.db.StepEntity
+import com.verto.data.db.TaskEntity
+import com.verto.data.sync.LOW_ENERGY
+import com.verto.data.sync.LocalStore
+import com.verto.data.sync.WriteScope
+import com.verto.data.toDomain
+import com.verto.domain.rules.SeriesRules
+import com.verto.domain.rules.TaskRules
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.isoDayNumber
+import kotlin.time.Clock
+
+/**
+ * Whether occurrences may be generated now. The server keeps the last push, so a signed-in phone that
+ * has not pulled yet could overwrite done occurrences and tombstones with fresh copies.
+ */
+fun interface GenerationGate {
+    suspend fun open(): Boolean
+}
+
+/**
+ * Weekly series: a template task record (undated, with `repeatDays`) plus one ordinary task per day,
+ * generated for the coming week under ids derived from (series, date).
+ */
+class SeriesRepository(
+    private val store: LocalStore,
+    private val clock: Clock,
+    private val ids: IdGenerator,
+    private val gate: GenerationGate,
+) {
+    private val taskDao = store.db.taskDao()
+    private val stepDao = store.db.stepDao()
+
+    /** One independent task per date; a single date is a plain save, so an existing task just moves. */
+    suspend fun saveCopies(draft: TaskDraft, dates: Set<LocalDate>): List<String> {
+        require(draft.title.isNotBlank()) { "A task needs a title" }
+        require(dates.isNotEmpty()) { "Copies need at least one date" }
+        val now = clock.now()
+        val sorted = dates.sorted()
+        // The task being edited takes the first date; the others start fresh, with steps of their own.
+        val firstId = draft.id ?: ids.newId()
+        val copy = draft.copy(id = null, done = false, steps = draft.steps.map { it.copy(id = null) })
+        val created = sorted.drop(1).map { ids.newId() to it }
+        store.write {
+            writeTask(taskDao, stepDao, ids, draft.copy(dueDate = sorted.first()), firstId, now)
+            created.forEach { (id, date) -> writeTask(taskDao, stepDao, ids, copy.copy(dueDate = date), id, now) }
+        }
+        return listOf(firstId) + created.map { it.first }
+    }
+
+    /** [start] is the earliest date she picked; the series never generates before it. */
+    suspend fun createSeries(draft: TaskDraft, days: Set<DayOfWeek>, start: LocalDate, today: LocalDate): String {
+        require(draft.title.isNotBlank()) { "A task needs a title" }
+        require(days.isNotEmpty()) { "A series needs at least one weekday" }
+        val id = ids.newId()
+        val nowMs = clock.now().toEpochMilliseconds()
+        store.write {
+            put(
+                TaskEntity(
+                    id = id,
+                    title = draft.title.trim(),
+                    notes = draft.notes.cleaned(),
+                    dueDate = null,
+                    dueKind = null,
+                    pinnedToToday = false,
+                    doneAt = null,
+                    updatedAt = nowMs,
+                    deletedAt = null,
+                    urgent = draft.urgent,
+                    repeatDays = days.encoded(),
+                    seriesStart = start.toString(),
+                ),
+            )
+            mergeSteps(id, draft.stepTitles(), nowMs)
+        }
+        ensureOccurrences(today)
+        return id
+    }
+
+    suspend fun saveSeries(occurrenceId: String, draft: TaskDraft, days: Set<DayOfWeek>, today: LocalDate) {
+        require(draft.title.isNotBlank()) { "A task needs a title" }
+        require(days.isNotEmpty()) { "A series needs at least one weekday" }
+        val now = clock.now()
+        val nowMs = now.toEpochMilliseconds()
+        val title = draft.title.trim()
+        val notes = draft.notes.cleaned()
+        val titles = draft.stepTitles()
+        store.write {
+            val seriesId = taskDao.get(occurrenceId)?.seriesId ?: draft.seriesId ?: return@write
+            val series = taskDao.get(seriesId) ?: return@write
+            put(series.copy(title = title, notes = notes, urgent = draft.urgent, repeatDays = days.encoded(), updatedAt = nowMs))
+            mergeSteps(seriesId, titles, nowMs)
+            for (occurrence in pendingFrom(seriesId, today)) {
+                if (LocalDate.parse(occurrence.dueDate!!).dayOfWeek !in days) {
+                    tombstone(occurrence, nowMs)
+                    continue
+                }
+                val steps = mergeSteps(occurrence.id, titles, nowMs)
+                val updated = occurrence.copy(title = title, notes = notes, urgent = draft.urgent, updatedAt = nowMs)
+                // A removed step can leave only checked ones, which finishes the day like any task.
+                val doneAt = TaskRules.doneAtAfterStepChange(updated.toDomain(), steps.map { it.toDomain() }, now)
+                put(updated.copy(doneAt = doneAt?.toEpochMilliseconds()))
+            }
+        }
+        ensureOccurrences(today)
+    }
+
+    /** "Só esse dia": the tombstone itself is what keeps that day from being generated again. */
+    suspend fun deleteOccurrence(occurrenceId: String) {
+        val nowMs = clock.now().toEpochMilliseconds()
+        store.write { taskDao.get(occurrenceId)?.let { tombstone(it, nowMs) } }
+    }
+
+    /** "Parar de repetir": the series record stays, so past occurrences still point at it. */
+    suspend fun stopSeries(seriesId: String, today: LocalDate) {
+        val nowMs = clock.now().toEpochMilliseconds()
+        store.write { stop(seriesId, today, nowMs) }
+    }
+
+    /** The repeat check turned off on an occurrence: the series stops and this day stays as a plain task. */
+    suspend fun detach(occurrenceId: String, draft: TaskDraft, today: LocalDate) {
+        require(draft.title.isNotBlank()) { "A task needs a title" }
+        val now = clock.now()
+        store.write {
+            val seriesId = taskDao.get(occurrenceId)?.seriesId ?: draft.seriesId
+            // Unlinked first, so stopping the series does not tombstone it (and its checked steps).
+            writeTask(taskDao, stepDao, ids, draft, occurrenceId, now, keepSeriesLink = false)
+            if (seriesId != null) stop(seriesId, today, now.toEpochMilliseconds())
+        }
+    }
+
+    /** Never rewrites a row that exists locally, live or deleted, so a pulled tombstone or edit always wins. */
+    suspend fun ensureOccurrences(today: LocalDate) {
+        if (!gate.open()) return
+        val nowMs = clock.now().toEpochMilliseconds()
+        store.write {
+            for (series in taskDao.active().filter { !it.repeatDays.isNullOrEmpty() }) {
+                val repeat = series.toDomain().repeat ?: continue
+                val template = stepDao.forTask(series.id)
+                for (date in SeriesRules.windowDates(repeat, today)) {
+                    val id = DeterministicIds.of("occurrence", series.id, date.toString())
+                    if (taskDao.get(id) != null) continue
+                    generate(series, template, id, date, nowMs)
+                }
+            }
+        }
+    }
+
+    private suspend fun WriteScope.generate(series: TaskEntity, template: List<StepEntity>, id: String, date: LocalDate, nowMs: Long) {
+        template.forEachIndexed { index, step ->
+            val stepId = DeterministicIds.of("step", id, index.toString())
+            if (stepDao.get(stepId) != null) return@forEachIndexed
+            put(newStep(stepId, id, index, step.title, nowMs))
+        }
+        put(
+            TaskEntity(
+                id = id,
+                title = series.title,
+                notes = series.notes,
+                dueDate = date.toString(),
+                dueKind = null,
+                pinnedToToday = false,
+                doneAt = null,
+                updatedAt = nowMs,
+                deletedAt = null,
+                urgent = series.urgent,
+                position = nextPositionOn(taskDao, date.toString(), id, nowMs),
+                seriesId = series.id,
+            ),
+        )
+    }
+
+    private suspend fun WriteScope.stop(seriesId: String, today: LocalDate, nowMs: Long) {
+        val series = taskDao.get(seriesId) ?: return
+        if (series.repeatDays != "") {
+            put(series.copy(repeatDays = "", seriesEnd = today.toString(), updatedAt = nowMs))
+        }
+        pendingFrom(seriesId, today).forEach { tombstone(it, nowMs) }
+    }
+
+    /** Occurrences she can still act on: not done and not in the past. */
+    private suspend fun pendingFrom(seriesId: String, today: LocalDate): List<TaskEntity> =
+        taskDao.occurrencesOf(seriesId).filter { row ->
+            row.doneAt == null && row.dueDate?.let { LocalDate.parse(it) >= today } == true
+        }
+
+    private suspend fun WriteScope.tombstone(task: TaskEntity, nowMs: Long) {
+        stepDao.forTask(task.id).forEach { put(it.copy(deletedAt = nowMs, updatedAt = nowMs)) }
+        put(task.copy(deletedAt = nowMs, updatedAt = nowMs))
+    }
+
+    /**
+     * Matches steps by trimmed title, in order, so a checked step survives a template edit; ids carry no
+     * meaning across occurrences, only titles do. Returns the task's steps as they now stand.
+     */
+    private suspend fun WriteScope.mergeSteps(taskId: String, titles: List<String>, nowMs: Long): List<StepEntity> {
+        val unmatched = stepDao.forTask(taskId).toMutableList()
+        val merged = titles.mapIndexed { index, title ->
+            val match = unmatched.firstOrNull { it.title.trim() == title }?.also { unmatched.remove(it) }
+            when {
+                match == null -> newStep(ids.newId(), taskId, index, title, nowMs).also { put(it) }
+                match.order != index || match.title != title ->
+                    match.copy(order = index, title = title, updatedAt = nowMs).also { put(it) }
+                else -> match
+            }
+        }
+        unmatched.forEach { put(it.copy(deletedAt = nowMs, updatedAt = nowMs)) }
+        return merged
+    }
+
+    private fun newStep(id: String, taskId: String, order: Int, title: String, nowMs: Long) = StepEntity(
+        id = id,
+        taskId = taskId,
+        routineId = null,
+        plan = null,
+        order = order,
+        title = title,
+        energy = LOW_ENERGY,
+        doneAt = null,
+        updatedAt = nowMs,
+        deletedAt = null,
+    )
+
+    private fun TaskDraft.stepTitles(): List<String> = steps.map { it.title.trim() }.filter { it.isNotEmpty() }
+
+    private fun String?.cleaned(): String? = this?.trim()?.ifBlank { null }
+
+    private fun Set<DayOfWeek>.encoded(): String = map { it.isoDayNumber }.sorted().joinToString(",")
+}
