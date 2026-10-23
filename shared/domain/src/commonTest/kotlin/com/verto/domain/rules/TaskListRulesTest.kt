@@ -134,4 +134,52 @@ class TaskListRulesTest {
         assertEquals(0, list.overdueCount)
         assertEquals(0, list.todayIndex)
     }
+
+    private fun occ(id: String, day: Int, doneAt: kotlin.time.Instant? = null) =
+        task(id, dueDate = d(day), doneAt = doneAt, seriesId = "s")
+
+    private fun items(list: TaskList) = list.days.flatMap { it.items }
+
+    @Test
+    fun seriesRecords_areHidden() {
+        val record = task("s", dueDate = d(27), repeat = com.verto.domain.model.Repeat(setOf(kotlinx.datetime.DayOfWeek.TUESDAY), d(1)))
+        val list = build(listOf(record, task("a", dueDate = d(27))), now = at(23, 12))
+        assertEquals(listOf("a"), items(list).map { it.task.id })
+        assertTrue(list.someday.isEmpty())
+    }
+
+    @Test
+    fun pastOccurrences_areNotOverdue() {
+        val list = build(listOf(occ("o1", 20)), now = at(23, 12))
+        assertTrue(list.days.none { it.overdue })
+        assertEquals(0, list.overdueCount)
+    }
+
+    @Test
+    fun nextOccurrence_carriesTheMissedDate() {
+        val list = build(listOf(occ("o1", 20), occ("o2", 22), occ("o3", 27)), now = at(23, 12))
+        assertEquals(listOf("o3"), items(list).map { it.task.id })
+        assertEquals(d(22), items(list).single().missed)
+    }
+
+    @Test
+    fun doneLastTime_noTrace() {
+        val list = build(listOf(occ("o1", 22, doneAt = at(22, 10)), occ("o2", 27)), now = at(23, 12))
+        assertEquals(null, items(list).single().missed)
+    }
+
+    @Test
+    fun onlyTheNextOccurrenceGetsTheTrace() {
+        val list = build(listOf(occ("o1", 22), occ("o2", 27), occ("o3", 29)), now = at(23, 12))
+        val byId = items(list).associateBy { it.task.id }
+        assertEquals(d(22), byId.getValue("o2").missed)
+        assertEquals(null, byId.getValue("o3").missed)
+    }
+
+    @Test
+    fun finishingTheTracedOne_doesNotMoveTheTrace() {
+        val list = build(listOf(occ("o1", 22), occ("o2", 27, doneAt = at(23, 11)), occ("o3", 29)), now = at(23, 12))
+        val byId = items(list).associateBy { it.task.id }
+        assertEquals(null, byId.getValue("o3").missed)
+    }
 }

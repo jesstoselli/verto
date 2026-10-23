@@ -26,4 +26,6 @@ fun task(
     dueDate: LocalDate? = null,
     doneAt: Instant? = null,
     position: Int = 0,
-) = Task(id, id, null, dueDate, doneAt, position = position)
+    seriesId: String? = null,
+    repeat: com.verto.domain.model.Repeat? = null,
+) = Task(id, id, null, dueDate, doneAt, position = position, seriesId = seriesId, repeat = repeat)

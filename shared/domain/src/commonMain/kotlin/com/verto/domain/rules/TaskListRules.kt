@@ -9,7 +9,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlin.time.Instant
 
-data class TaskItem(val task: Task, val steps: List<Step>) {
+data class TaskItem(val task: Task, val steps: List<Step>, val missed: LocalDate? = null) {
     val stepsLeft: Int get() = steps.count { it.doneAt == null }
 
     /** 0f..1f: done tasks 1f; with steps, done/total; without steps 0f. */
@@ -43,17 +43,23 @@ object TaskListRules {
         val today = LogicalDay.of(now, zone, dayStartsAt)
 
         // A finished task lingers only through the logical day it was finished on.
+        // Series records are templates, and an occurrence that has passed is gone, done or not.
         val visible = tasks.filter { task ->
             val doneAt = task.doneAt
-            doneAt == null || LogicalDay.of(doneAt, zone, dayStartsAt) == today
+            val due = task.dueDate
+            !task.isSeries &&
+                !(task.seriesId != null && due != null && due < today) &&
+                (doneAt == null || LogicalDay.of(doneAt, zone, dayStartsAt) == today)
         }
+
+        val missedBy = missedTrace(tasks, today)
 
         val stepsByTask = steps.groupBy { it.taskId }
 
         fun itemsOf(list: List<Task>) = list
             // Records pulled without a position all share Int.MAX_VALUE; title keeps them in the old "Hoje" order.
             .sortedWith(compareBy<Task> { it.position }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }.thenBy { it.id })
-            .map { TaskItem(it, stepsByTask[it.id].orEmpty().sortedBy { s -> s.order }) }
+            .map { TaskItem(it, stepsByTask[it.id].orEmpty().sortedBy { s -> s.order }, missedBy[it.id]) }
 
         val dated = visible.filter { it.dueDate != null }.groupBy { it.dueDate!! }
 
@@ -77,5 +83,21 @@ object TaskListRules {
             overdueCount = days.filter { it.overdue }.sumOf { it.items.size },
             todayIndex = days.indexOfFirst { it.date == today },
         )
+    }
+
+    /** Maps an occurrence id to the date of the unfinished past occurrence right before it, for each series' next one. */
+    private fun missedTrace(tasks: List<Task>, today: LocalDate): Map<String, LocalDate> {
+        val trace = mutableMapOf<String, LocalDate>()
+        tasks.filter { it.seriesId != null && it.dueDate != null }
+            .groupBy { it.seriesId }
+            .values
+            .forEach { occurrences ->
+                val sorted = occurrences.sortedBy { it.dueDate }
+                val next = sorted.firstOrNull { it.doneAt == null && it.dueDate!! >= today } ?: return@forEach
+                // Immediately before, so finishing the next one moves the question to its own predecessor.
+                val previous = sorted.lastOrNull { it.dueDate!! < next.dueDate!! } ?: return@forEach
+                if (previous.dueDate!! < today && previous.doneAt == null) trace[next.id] = previous.dueDate!!
+            }
+        return trace
     }
 }
