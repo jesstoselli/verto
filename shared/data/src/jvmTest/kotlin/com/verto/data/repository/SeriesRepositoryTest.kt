@@ -281,6 +281,41 @@ class SeriesRepositoryTest {
     }
 
     @Test
+    fun readdedWeekday_revivesItsOccurrence() = runTest {
+        val sid = series.createSeries(gym("alongar", "correr"), tueThu, start = today, today = today)
+        val thursday = occurrenceId(sid, oct(29))
+        tasks.toggleStep(stepsOf(thursday).first().id)
+        series.saveSeries(thursday, TaskDraft(thursday, "Academia", steps = listOf("alongar", "correr").map { StepDraft(null, it) }), setOf(DayOfWeek.TUESDAY), today)
+        assertNotNull(taskDao.get(thursday)!!.deletedAt)
+
+        val tuesday = occurrenceId(sid, oct(27))
+        series.saveSeries(tuesday, TaskDraft(tuesday, "Academia", steps = listOf("alongar", "nadar").map { StepDraft(null, it) }), tueThu, today)
+
+        val revived = taskDao.get(thursday)!!
+        assertNull(revived.deletedAt)
+        assertNull(revived.doneAt)
+        assertEquals(sid, revived.seriesId)
+        assertEquals(listOf("alongar", "nadar"), stepsOf(thursday).map { it.title })
+        assertTrue(stepsOf(thursday).all { it.doneAt == null })
+        assertEquals(listOf(tuesday, thursday), liveOccurrences(sid).map { it.id })
+        assertNull(graph.db.outboxDao().all().single { it.entityId == thursday }.deletedAt)
+    }
+
+    @Test
+    fun soEsseDia_staysDeleted_afterWeekdayEdits() = runTest {
+        val sid = series.createSeries(gym("alongar"), tueThu, start = today, today = today)
+        val tuesday = occurrenceId(sid, oct(27))
+        val thursday = occurrenceId(sid, oct(29))
+        series.deleteOccurrence(thursday)
+
+        series.saveSeries(tuesday, TaskDraft(tuesday, "Academia", steps = listOf(StepDraft(null, "alongar"))), setOf(DayOfWeek.TUESDAY), today)
+        series.saveSeries(tuesday, TaskDraft(tuesday, "Academia", steps = listOf(StepDraft(null, "alongar"))), tueThu, today)
+
+        assertNotNull(taskDao.get(thursday)!!.deletedAt)
+        assertEquals(listOf(tuesday), liveOccurrences(sid).map { it.id })
+    }
+
+    @Test
     fun stopSeries_keepsDoneOnes() = runTest {
         val sid = series.createSeries(gym("alongar"), tueThu, start = today, today = today)
         val tuesday = occurrenceId(sid, oct(27))

@@ -117,20 +117,22 @@ class LocalStore(val db: VertoDatabase) {
         const val PARKED = "parked_changes"
         const val LIST_FIRST_MIGRATED = "list_first_migrated"
         const val GENERATED = "generated_occurrences"
+        const val REMOVED_BY_EDIT = "occurrences_removed_by_edit"
     }
 }
 
-private suspend fun generatedIds(db: VertoDatabase): Set<String> =
-    db.syncStateDao().get(LocalStore.GENERATED)?.let { SyncJson.decodeFromString<List<String>>(it).toSet() } ?: emptySet()
+// Local-only sets of record ids, kept in sync_state: they describe this phone's history, not the records.
+private suspend fun readIds(db: VertoDatabase, name: String): Set<String> =
+    db.syncStateDao().get(name)?.let { SyncJson.decodeFromString<List<String>>(it).toSet() } ?: emptySet()
 
-private suspend fun saveGeneratedIds(db: VertoDatabase, ids: Set<String>) =
-    db.syncStateDao().put(SyncStateEntity(LocalStore.GENERATED, SyncJson.encodeToString(ids.sorted())))
+private suspend fun saveIds(db: VertoDatabase, name: String, ids: Set<String>) =
+    db.syncStateDao().put(SyncStateEntity(name, SyncJson.encodeToString(ids.sorted())))
 
 /** True when [taskId] was still an untouched generated occurrence. */
 private suspend fun forgetGenerated(db: VertoDatabase, taskId: String): Boolean {
-    val ids = generatedIds(db)
+    val ids = readIds(db, LocalStore.GENERATED)
     if (taskId !in ids) return false
-    saveGeneratedIds(db, ids - taskId)
+    saveIds(db, LocalStore.GENERATED, ids - taskId)
     return true
 }
 
@@ -168,15 +170,23 @@ class WriteScope internal constructor(private val db: VertoDatabase) {
     internal suspend fun putGenerated(task: TaskEntity, steps: List<StepEntity>) {
         steps.forEach { db.stepDao().upsert(it) }
         db.taskDao().upsert(task)
-        saveGeneratedIds(db, generatedIds(db) + task.id)
+        saveIds(db, LocalStore.GENERATED, readIds(db, LocalStore.GENERATED) + task.id)
     }
 
     /** Keeps the untouched set to occurrences that can still be touched, so it does not grow forever. */
     internal suspend fun keepGenerated(stillOpen: suspend (TaskEntity) -> Boolean) {
-        val ids = generatedIds(db)
+        val ids = readIds(db, LocalStore.GENERATED)
         val kept = ids.filter { id -> db.taskDao().get(id)?.let { stillOpen(it) } == true }.toSet()
-        if (kept != ids) saveGeneratedIds(db, kept)
+        if (kept != ids) saveIds(db, LocalStore.GENERATED, kept)
     }
+
+    /**
+     * Occurrences tombstoned because a series edit dropped their weekday. Only these come back when the
+     * weekday does; a "Só esse dia" tombstone looks the same on the row, so the reason lives here.
+     */
+    internal suspend fun removedByEdit(): Set<String> = readIds(db, LocalStore.REMOVED_BY_EDIT)
+
+    internal suspend fun setRemovedByEdit(ids: Set<String>) = saveIds(db, LocalStore.REMOVED_BY_EDIT, ids)
 
     private suspend fun enqueue(entity: TaskEntity) =
         enqueue("task", entity.id, SyncJson.encodeToString(entity.toPayload()), entity.deletedAt, entity.updatedAt)

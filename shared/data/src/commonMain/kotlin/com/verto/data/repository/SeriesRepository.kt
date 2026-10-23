@@ -9,10 +9,13 @@ import com.verto.data.sync.LocalStore
 import com.verto.data.sync.WriteScope
 import com.verto.data.toDomain
 import com.verto.domain.rules.SeriesRules
+import com.verto.domain.rules.TaskListRules
 import com.verto.domain.rules.TaskRules
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.plus
 import kotlin.time.Clock
 
 /**
@@ -100,11 +103,13 @@ class SeriesRepository(
         store.write {
             val seriesId = taskDao.get(occurrenceId)?.seriesId ?: draft.seriesId ?: return@write
             val series = taskDao.get(seriesId) ?: return@write
+            val oldDays = series.toDomain().repeat?.days.orEmpty()
             put(series.copy(title = title, notes = notes, urgent = draft.urgent, repeatDays = days.encoded(), updatedAt = nowMs))
             mergeSteps(seriesId, titles, nowMs)
             for (occurrence in pendingFrom(seriesId, today)) {
                 if (LocalDate.parse(occurrence.dueDate!!).dayOfWeek !in days) {
                     tombstone(occurrence, nowMs)
+                    setRemovedByEdit(removedByEdit() + occurrence.id)
                     continue
                 }
                 val steps = mergeSteps(occurrence.id, titles, nowMs)
@@ -113,14 +118,60 @@ class SeriesRepository(
                 val doneAt = TaskRules.doneAtAfterStepChange(updated.toDomain(), steps.map { it.toDomain() }, now)
                 put(updated.copy(doneAt = doneAt?.toEpochMilliseconds()))
             }
+            revive(seriesId, days - oldDays, title, notes, draft.urgent, titles, today, nowMs)
         }
         ensureOccurrences(today)
+    }
+
+    /**
+     * A weekday dropped and then picked again: its tombstoned occurrences block generation by id, so they
+     * are brought back from the template instead. Queued, since the tombstone already reached the server.
+     */
+    private suspend fun WriteScope.revive(
+        seriesId: String,
+        added: Set<DayOfWeek>,
+        title: String,
+        notes: String?,
+        urgent: Boolean,
+        titles: List<String>,
+        today: LocalDate,
+        nowMs: Long,
+    ) {
+        val window = today..today.plus(TaskListRules.WEEK_DAYS - 1, DateTimeUnit.DAY)
+        val stillRelevant = mutableSetOf<String>()
+        for (id in removedByEdit()) {
+            val row = taskDao.get(id)?.takeIf { it.deletedAt != null } ?: continue
+            val date = row.dueDate?.let { LocalDate.parse(it) } ?: continue
+            if (date < today) continue
+            if (row.seriesId != seriesId || date !in window || date.dayOfWeek !in added) {
+                stillRelevant += id
+                continue
+            }
+            titles.forEachIndexed { index, stepTitle ->
+                put(newStep(DeterministicIds.of("step", id, index.toString()), id, index, stepTitle, nowMs))
+            }
+            put(
+                row.copy(
+                    title = title,
+                    notes = notes,
+                    urgent = urgent,
+                    doneAt = null,
+                    deletedAt = null,
+                    updatedAt = nowMs,
+                    position = nextPositionOn(taskDao, row.dueDate, id, nowMs),
+                ),
+            )
+        }
+        setRemovedByEdit(stillRelevant)
     }
 
     /** "Só esse dia": the tombstone itself is what keeps that day from being generated again. */
     suspend fun deleteOccurrence(occurrenceId: String) {
         val nowMs = clock.now().toEpochMilliseconds()
-        store.write { taskDao.get(occurrenceId)?.let { tombstone(it, nowMs) } }
+        store.write {
+            taskDao.get(occurrenceId)?.let { tombstone(it, nowMs) }
+            setRemovedByEdit(removedByEdit() - occurrenceId)
+        }
     }
 
     /** "Parar de repetir": the series record stays, so past occurrences still point at it. */
