@@ -57,7 +57,9 @@ class UiTestGraph(start: Instant = uiAt(15, 10)) {
     val store = LocalStore(db)
     val inbox = InboxRepository(store, clock, ids)
     val tasks = TaskRepository(store, clock, ids)
-    val series = SeriesRepository(store, clock, ids, GenerationGate { true })
+    /** How many times generation ran, counted at its gate. */
+    var generationRuns = 0
+    val series = SeriesRepository(store, clock, ids, GenerationGate { generationRuns++; true })
 
     /** Moves both the repositories' clock and the screen's ticker. */
     fun advanceTo(instant: Instant) {

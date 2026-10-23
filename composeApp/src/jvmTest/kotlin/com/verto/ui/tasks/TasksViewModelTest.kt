@@ -8,6 +8,7 @@ import com.verto.ui.TestZone
 import com.verto.ui.ViewModelTest
 import com.verto.ui.uiAt
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import com.verto.data.db.TaskEntity
 import kotlinx.datetime.DayOfWeek
@@ -177,5 +178,44 @@ class TasksViewModelTest : ViewModelTest() {
             listOf(oct(22), oct(27)),
             list.days.flatMap { it.items }.mapNotNull { it.task.dueDate },
         )
+    }
+
+    // Two empty write transactions: whatever generation was already writing has finished.
+    private suspend fun settle() = repeat(2) { graph.store.write { } }
+
+    @Test
+    fun generation_runsOnlyWhileTheListIsShown() = runTest {
+        val vm = viewModel()
+        settle()
+
+        assertEquals(0, graph.generationRuns)
+
+        backgroundScope.launch { vm.state.collect { } }
+        vm.state.first { it.list != null }
+        settle()
+        assertEquals(1, graph.generationRuns)
+    }
+
+    @Test
+    fun generation_followsTheDayAndResume_notTheMinute() = runTest {
+        val vm = viewModel()
+        backgroundScope.launch { vm.state.collect { } }
+        vm.state.first { it.list != null }
+        settle()
+        val start = graph.generationRuns
+
+        graph.advanceTo(uiAt(15, 10, 1))
+        settle()
+        graph.advanceTo(uiAt(15, 10, 2))
+        settle()
+        assertEquals(start, graph.generationRuns)
+
+        vm.onResume()
+        settle()
+        assertEquals(start + 1, graph.generationRuns)
+
+        graph.advanceTo(uiAt(16, 10))
+        settle()
+        assertEquals(start + 2, graph.generationRuns)
     }
 }

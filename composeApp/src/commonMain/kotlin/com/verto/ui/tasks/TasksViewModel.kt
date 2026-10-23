@@ -11,6 +11,7 @@ import com.verto.domain.rules.LogicalDay
 import com.verto.domain.rules.TaskList
 import com.verto.domain.rules.TaskListRules
 import com.verto.ui.common.Ticker
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,7 +19,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalTime
@@ -59,22 +62,22 @@ class TasksViewModel(
         DayClock(now, zones.current(), settings.current().dayStartsAt)
     }.distinctUntilChangedBy { Triple(it.today, it.zone, it.dayStartsAt) }
 
-    init {
-        // Every tick, not only on a day turn: the gate may open mid-day (first sync), and generation is
-        // idempotent, so a minute of latency is the whole cost. Kept off `state` so list rebuilds stay per-day.
-        val activeSeries = tasks.observeTasks()
-            .map { rows -> rows.filter { it.isSeries }.map { it.id }.toSet() }
-            .distinctUntilChanged()
-        viewModelScope.launch {
-            combine(ticker.ticks(), resumes, activeSeries) { now, _, _ -> now }
-                .collect {
-                    val day = DayClock(it, zones.current(), settings.current().dayStartsAt)
-                    series.ensureOccurrences(day.today)
-                }
-        }
-    }
+    /**
+     * Emits nothing: it only keeps the week generated while the list is on screen, on a day turn, a
+     * resume or a change in the active series. The first sync opening the gate generates from the sync
+     * engine's own hook, so minute ticks add nothing but writes.
+     */
+    private val generation: Flow<TasksUiState> = combine(
+        clock,
+        resumes,
+        tasks.observeTasks().map { rows -> rows.filter { it.isSeries }.map { it.id }.toSet() }.distinctUntilChanged(),
+    ) { day, _, _ -> day.today }
+        .transform { today -> series.ensureOccurrences(today) }
 
-    val state: StateFlow<TasksUiState> = combine(
+    val state: StateFlow<TasksUiState> = merge(listState(), generation)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
+
+    private fun listState(): Flow<TasksUiState> = combine(
         tasks.observeTasks(),
         tasks.observeAllSteps(),
         clock,
@@ -86,7 +89,7 @@ class TasksViewModel(
             tab = selected,
             expanded = open,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
+    }
 
     fun selectTab(tab: TasksTab) {
         saved[TAB_KEY] = tab.name
