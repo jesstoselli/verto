@@ -91,10 +91,12 @@ fun TaskCard(
                     Modifier.fillMaxWidth().padding(end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // The glyph stays small; the box around it is a full touch target so a drag lands on the first try.
                     Box(
                         handleModifier
-                            .padding(horizontal = 6.dp, vertical = 14.dp)
+                            .size(48.dp)
                             .semantics { contentDescription = "Arrastar pra reordenar" },
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text("⋮⋮", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
                     }
