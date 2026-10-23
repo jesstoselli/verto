@@ -339,4 +339,24 @@ class TaskSheetViewModelTest : ViewModelTest() {
         assertEquals(oct(16), detached.dueDate)
         assertTrue(graph.tasks.observeTasks().first().single { it.id == seriesId }.repeat?.active != true)
     }
+
+    @Test
+    fun uncheckOnMultiDaySeries_keepsTheOpenDay_noCopies() = runTest {
+        val seriesId = gymSeries(DayOfWeek.MONDAY, DayOfWeek.FRIDAY)
+        val monday = occurrence(seriesId, oct(19))
+        val vm = viewModel(TaskSheetArgs(taskId = monday, initialDate = null))
+        vm.state.first { it.title.isNotEmpty() }
+
+        vm.setWeekly(false)
+
+        assertEquals(setOf(oct(19)), vm.state.value.dates)
+
+        vm.save()
+
+        vm.state.first { it.saved }
+        val detached = graph.tasks.draftFor(monday)!!
+        assertNull(detached.seriesId)
+        assertEquals(oct(19), detached.dueDate)
+        assertEquals(listOf(monday), visible().map { it.id })
+    }
 }

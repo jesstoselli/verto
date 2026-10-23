@@ -59,6 +59,7 @@ class TaskSheetViewModel(
     private val meta = mutableListOf<StepMeta>()
     private var saving = false
     private var seriesId: String? = null
+    private var occurrenceDate: LocalDate? = null
 
     // The quick pills; any other selected date came from "📅 Data…".
     private val week: List<LocalDate> = (0..6).map { today.plus(it, DateTimeUnit.DAY) }
@@ -88,7 +89,10 @@ class TaskSheetViewModel(
                     meta += draft.steps.map { StepMeta(it.id) }
                     // A stopped series' leftover occurrence edits like any plain task.
                     val repeating = draft.seriesId != null && draft.repeatDays.isNotEmpty()
-                    if (repeating) seriesId = draft.seriesId
+                    if (repeating) {
+                        seriesId = draft.seriesId
+                        occurrenceDate = draft.dueDate
+                    }
                     _state.update {
                         it.copy(
                             title = draft.title,
@@ -130,7 +134,17 @@ class TaskSheetViewModel(
 
     fun setNoDate() = change { it.copy(dates = emptySet(), weekly = false) }
 
-    fun setWeekly(on: Boolean) = change { s -> if (on && s.dates.isEmpty()) s else s.copy(weekly = on) }
+    /**
+     * Turning it off on an occurrence keeps only that occurrence's own day: the other pills only stood for
+     * the series' weekdays, and keeping them would turn into copies and move this day to the earliest one.
+     */
+    fun setWeekly(on: Boolean) = change { s ->
+        when {
+            on && s.dates.isEmpty() -> s
+            !on && s.isSeries && s.weekly -> s.copy(weekly = false, dates = setOfNotNull(occurrenceDate))
+            else -> s.copy(weekly = on)
+        }
+    }
 
     fun toggleUrgent() = change { it.copy(urgent = !it.urgent) }
 
