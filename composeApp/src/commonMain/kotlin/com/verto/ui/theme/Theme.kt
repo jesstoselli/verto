@@ -25,6 +25,14 @@ val TaskAccent = BettaLagoon
 val RoutineAccent = BettaViolet
 val AnchorAccent = BettaOrchid
 
+// Urgent is its own signal, independent of the due date, so it gets a colour no other state uses.
+val UrgentCoral = Color(0xFFFF6B7A)
+val OnUrgentCoral = Color(0xFF3B0F18)
+
+// The dark-mode coral is too pale against a light surface; this one keeps white text above 4.5:1.
+val UrgentCoralLight = Color(0xFFC2354A)
+val OnUrgentCoralLight = Color.White
+
 private val LightColors = lightColorScheme(
     primary = Color(0xFF5B46B1),
     onPrimary = Color.White,

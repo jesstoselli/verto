@@ -31,6 +31,8 @@ import com.verto.ui.editor.TaskEditorViewModel
 import com.verto.ui.inbox.InboxViewModel
 import com.verto.ui.plan.PlanViewModel
 import com.verto.ui.settings.SettingsViewModel
+import com.verto.ui.tasks.TaskSheetArgs
+import com.verto.ui.tasks.TaskSheetViewModel
 import com.verto.ui.today.TodayViewModel
 import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
@@ -68,6 +70,7 @@ val vertoModule = module {
     viewModel { (args: TaskEditorArgs) -> TaskEditorViewModel(args.taskId, get()) }
     viewModel { (args: AnchorEditorArgs) -> AnchorEditorViewModel(args.anchorId, get()) }
     viewModel { (args: RoutineEditorArgs) -> RoutineEditorViewModel(args, get(), get()) }
+    viewModel { (args: TaskSheetArgs) -> TaskSheetViewModel(args, get(), get()) }
     viewModelOf(::TodayViewModel)
     viewModelOf(::AppViewModel)
     viewModelOf(::SettingsViewModel)

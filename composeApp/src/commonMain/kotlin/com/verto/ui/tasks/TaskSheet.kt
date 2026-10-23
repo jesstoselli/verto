@@ -1,0 +1,297 @@
+package com.verto.ui.tasks
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.verto.ui.editor.DueDatePicker
+import com.verto.ui.theme.OnUrgentCoral
+import com.verto.ui.theme.OnUrgentCoralLight
+import com.verto.ui.theme.UrgentCoral
+import com.verto.ui.theme.UrgentCoralLight
+import com.verto.ui.theme.fieldText
+import kotlinx.datetime.LocalDate
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
+
+/**
+ * [today] is a parameter because callers already know the logical day; the sheet then needs no clock of its own.
+ * Callers should open it with a key that changes on every open, so each open gets a fresh ViewModel.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun TaskSheet(
+    args: TaskSheetArgs,
+    today: LocalDate,
+    onClose: () -> Unit,
+    sheetKey: String = args.taskId ?: args.fromInboxId ?: "new",
+) {
+    val viewModel = koinViewModel<TaskSheetViewModel>(key = sheetKey) { parametersOf(args) }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    var pickingDate by remember { mutableStateOf(false) }
+    var confirmingDiscard by remember { mutableStateOf(false) }
+    val needsConfirmation by rememberUpdatedState(state.isEdit && state.dirty)
+
+    LaunchedEffect(state.saved, state.deleted) { if (state.saved || state.deleted) onClose() }
+
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { target ->
+            if (target == SheetValue.Hidden && needsConfirmation) {
+                confirmingDiscard = true
+                false
+            } else {
+                true
+            }
+        },
+    )
+
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheetState) {
+        val titleFocus = remember { FocusRequester() }
+        val keyboard = LocalSoftwareKeyboardController.current
+        val focusManager = LocalFocusManager.current
+        LaunchedEffect(Unit) {
+            titleFocus.requestFocus()
+            keyboard?.show()
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            OutlinedTextField(
+                value = state.title,
+                onValueChange = viewModel::setTitle,
+                textStyle = MaterialTheme.typography.fieldText,
+                modifier = Modifier.fillMaxWidth().focusRequester(titleFocus),
+                placeholder = { Text("O que precisa ser feito?") },
+                singleLine = true,
+                isError = state.titleMissing,
+                supportingText = if (state.titleMissing) ({ Text("Dá um nome pra tarefa.") }) else null,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+            )
+
+            SectionLabel("QUANDO")
+            val choices = remember(today) { dateChoices(today) }
+            val quickDates = remember(choices) { choices.filterIsInstance<DateChoice.On>().map { it.date } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                choices.forEach { choice ->
+                    when (choice) {
+                        is DateChoice.On -> FilterChip(
+                            selected = state.date == choice.date,
+                            onClick = { viewModel.setDate(choice.date) },
+                            label = { Text(choice.label) },
+                        )
+                        DateChoice.Pick -> {
+                            val picked = state.date?.takeIf { it !in quickDates }
+                            FilterChip(
+                                selected = picked != null,
+                                onClick = { pickingDate = true },
+                                label = { Text(pickLabel(picked)) },
+                            )
+                        }
+                        DateChoice.NoDate -> FilterChip(
+                            selected = state.date == null,
+                            onClick = { viewModel.setDate(null) },
+                            label = { Text("Sem data") },
+                        )
+                    }
+                }
+            }
+
+            UrgentRow(urgent = state.urgent, onToggle = viewModel::toggleUrgent)
+
+            SectionLabel("PASSOS (OPCIONAL)")
+            StepFields(
+                steps = state.steps,
+                onChange = viewModel::setStep,
+                onAddAfter = viewModel::addStepAfter,
+                onRemove = viewModel::removeStep,
+                onMove = viewModel::moveStep,
+            )
+
+            OutlinedTextField(
+                value = state.notes,
+                onValueChange = viewModel::setNotes,
+                textStyle = MaterialTheme.typography.fieldText,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Notas (opcional)") },
+                minLines = 2,
+            )
+
+            Button(onClick = viewModel::save, modifier = Modifier.fillMaxWidth()) { Text("Salvar") }
+            if (state.isEdit) {
+                TextButton(
+                    onClick = viewModel::delete,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Excluir tarefa") }
+            }
+        }
+    }
+
+    if (pickingDate) {
+        DueDatePicker(
+            initial = state.date,
+            onPick = {
+                viewModel.setDate(it)
+                pickingDate = false
+            },
+            onDismiss = { pickingDate = false },
+        )
+    }
+
+    if (confirmingDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmingDiscard = false },
+            title = { Text("Descartar as mudanças?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingDiscard = false
+                    onClose()
+                }) { Text("Descartar") }
+            },
+            dismissButton = { TextButton(onClick = { confirmingDiscard = false }) { Text("Continuar editando") } },
+        )
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun UrgentRow(urgent: Boolean, onToggle: () -> Unit) {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val coral: Color = if (dark) UrgentCoral else UrgentCoralLight
+    val onCoral: Color = if (dark) OnUrgentCoral else OnUrgentCoralLight
+    Surface(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle),
+        shape = MaterialTheme.shapes.medium,
+        color = if (urgent) coral.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Urgente", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Switch(
+                checked = urgent,
+                onCheckedChange = { onToggle() },
+                colors = SwitchDefaults.colors(checkedThumbColor = onCoral, checkedTrackColor = coral, checkedBorderColor = coral),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StepFields(
+    steps: List<String>,
+    onChange: (Int, String) -> Unit,
+    onAddAfter: (Int) -> Unit,
+    onRemove: (Int) -> Unit,
+    onMove: (Int, Int) -> Unit,
+) {
+    val focusManager = LocalFocusManager.current
+    val requesters = remember(steps.size) { List(steps.size) { FocusRequester() } }
+    var focusIndex by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(focusIndex, steps.size) {
+        val target = focusIndex ?: return@LaunchedEffect
+        requesters.getOrNull(target)?.requestFocus()
+        focusIndex = null
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        steps.forEachIndexed { index, title ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { onChange(index, it) },
+                    textStyle = MaterialTheme.typography.fieldText,
+                    modifier = Modifier.weight(1f).focusRequester(requesters[index]),
+                    leadingIcon = { Text("${index + 1}", style = MaterialTheme.typography.labelLarge) },
+                    placeholder = { Text("O que fazer") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(onNext = {
+                        // Enter on a filled last step opens the next one; on an empty last step it just moves on.
+                        if (index == steps.lastIndex && title.isNotBlank()) {
+                            onAddAfter(index)
+                            focusIndex = index + 1
+                        } else {
+                            focusManager.moveFocus(FocusDirection.Next)
+                        }
+                    }),
+                )
+                IconButton(onClick = { onMove(index, index - 1) }, enabled = index > 0) {
+                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Subir")
+                }
+                IconButton(onClick = { onMove(index, index + 1) }, enabled = index < steps.lastIndex) {
+                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Descer")
+                }
+                IconButton(onClick = { onRemove(index) }) {
+                    Icon(Icons.Filled.Close, contentDescription = "Remover")
+                }
+            }
+        }
+        TextButton(onClick = {
+            onAddAfter(steps.lastIndex)
+            focusIndex = steps.size
+        }) { Text("Adicionar passo") }
+    }
+}
