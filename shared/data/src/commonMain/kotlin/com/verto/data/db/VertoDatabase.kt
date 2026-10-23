@@ -19,9 +19,9 @@ import androidx.room.RoomDatabaseConstructor
         OutboxEntity::class,
         SyncStateEntity::class,
     ],
-    version = 2,
+    version = 3,
     // Phones already hold real data in version 1: only additive auto-migrations, never a destructive fallback.
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 @ConstructedBy(VertoDatabaseConstructor::class)
 abstract class VertoDatabase : RoomDatabase() {

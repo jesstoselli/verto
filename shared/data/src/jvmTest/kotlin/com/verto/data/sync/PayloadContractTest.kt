@@ -10,6 +10,7 @@ import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
 import com.verto.data.db.inMemoryVertoDatabase
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonArray
@@ -81,5 +82,15 @@ class PayloadContractTest {
 
         val routine = Json.parseToJsonElement(db.outboxDao().all().single { it.entityType == "routine" }.payload).jsonObject
         assertEquals(listOf("1", "3", "5"), routine.getValue("weekdays").jsonArray.map { it.jsonPrimitive.content })
+    }
+
+    @Test
+    fun taskPayload_carriesUrgentAndPosition() {
+        val task = TaskEntity("t", "IR", null, null, null, false, null, 1_000, null, urgent = true, position = 3)
+
+        val json = SyncJson.encodeToString(task.toPayload())
+
+        assertTrue(""""urgent":true""" in json, json)
+        assertTrue(""""position":3""" in json, json)
     }
 }

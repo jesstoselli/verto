@@ -24,7 +24,7 @@ internal object RemoteDecoder {
                 InboxItemEntity(id, text, createdAt.ms(), source, state, updatedAt.msOr(receivedAt), deletedAt)
             }
             "task" -> SyncJson.decodeFromString(TaskPayload.serializer(), payload).run {
-                TaskEntity(id, title, notes, dueDate, dueKind, pinnedToToday, doneAt?.ms(), updatedAt.msOr(receivedAt), deletedAt)
+                TaskEntity(id, title, notes, dueDate, dueKind, pinnedToToday, doneAt?.ms(), updatedAt.msOr(receivedAt), deletedAt, urgent, position ?: Int.MAX_VALUE)
             }
             "step" -> SyncJson.decodeFromString(StepPayload.serializer(), payload).run {
                 StepEntity(id, taskId, routineId, plan, order, title, energy, doneAt?.ms(), updatedAt.msOr(receivedAt), deletedAt)

@@ -18,7 +18,7 @@ class MigrationTest {
     fun version1Database_upgradesWithItsRowsAndOutbox() = runTest {
         val file = File.createTempFile("verto-v1", ".db").apply { delete() }
         try {
-            createVersion1(file)
+            createDatabase(file, 1)
 
             val db = vertoDatabase(file)
             try {
@@ -33,9 +33,30 @@ class MigrationTest {
         }
     }
 
-    /** Builds the exact version-1 database Plan 2 shipped, from the exported schema, with one task in it. */
-    private fun createVersion1(file: File) {
-        val schema = Json.parseToJsonElement(File("schemas/com.verto.data.db.VertoDatabase/1.json").readText())
+    @Test
+    fun version2Database_upgradesTasksWithUrgentAndPosition() = runTest {
+        val file = File.createTempFile("verto-v2", ".db").apply { delete() }
+        try {
+            createDatabase(file, 2)
+
+            val db = vertoDatabase(file)
+            try {
+                val task = db.taskDao().get("t1")
+                assertEquals("Fazer IR", task?.title)
+                assertEquals(false, task?.urgent)
+                assertEquals(0, task?.position)
+                assertEquals(listOf("t1"), db.outboxDao().all().map { it.entityId })
+            } finally {
+                db.close()
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    /** Builds the exact database an earlier version shipped, from its exported schema, with one task in it. */
+    private fun createDatabase(file: File, version: Int) {
+        val schema = Json.parseToJsonElement(File("schemas/com.verto.data.db.VertoDatabase/$version.json").readText())
             .jsonObject.getValue("database").jsonObject
         val connection = BundledSQLiteDriver().open(file.absolutePath)
         try {
@@ -56,7 +77,7 @@ class MigrationTest {
                 "INSERT INTO outbox (entityType, entityId, payload, deletedAt, clientUpdatedAt) " +
                     "VALUES ('task', 't1', '{}', NULL, 1000)",
             )
-            connection.execSQL("PRAGMA user_version = 1")
+            connection.execSQL("PRAGMA user_version = $version")
         } finally {
             connection.close()
         }

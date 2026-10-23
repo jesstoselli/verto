@@ -67,4 +67,14 @@ class RemoteDecoderTest {
         assertNull(RemoteDecoder.decode("habit", "h", "{}", null, 0))
         assertNull(RemoteDecoder.decode("task", "t", """{"title":42}""", null, 0))
     }
+
+    @Test
+    fun taskWithoutPosition_goesToTheEnd() {
+        val task = roundTrip<TaskEntity>(
+            "task", "t", """{"title":"IR","notes":null,"dueDate":null,"dueKind":null,"pinnedToToday":false,"doneAt":null}""", null,
+        )
+
+        assertEquals(false, task.urgent)
+        assertEquals(Int.MAX_VALUE, task.position)
+    }
 }

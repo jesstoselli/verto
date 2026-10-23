@@ -39,6 +39,8 @@ data class Task(
     val dueKind: DueKind?,
     val pinnedToToday: Boolean,
     val doneAt: Instant?,
+    val urgent: Boolean = false,
+    val position: Int = 0,
 )
 
 sealed interface StepOwner {

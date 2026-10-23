@@ -27,6 +27,8 @@ data class TaskEntity(
     val doneAt: Long?,
     val updatedAt: Long,
     val deletedAt: Long?,
+    @ColumnInfo(defaultValue = "0") val urgent: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val position: Int = 0,
 )
 
 @Entity(tableName = "steps", indices = [Index("taskId"), Index("routineId")])

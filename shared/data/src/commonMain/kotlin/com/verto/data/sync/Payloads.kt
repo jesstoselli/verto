@@ -39,6 +39,8 @@ internal data class TaskPayload(
     val pinnedToToday: Boolean,
     val doneAt: String?,
     val updatedAt: String? = null,
+    val urgent: Boolean = false,
+    val position: Int? = null,
 )
 
 @Serializable
@@ -99,7 +101,7 @@ internal fun Long.iso(): String = Instant.fromEpochMilliseconds(this).toString()
 internal fun InboxItemEntity.toPayload() = InboxPayload(text, createdAt.iso(), source, state, updatedAt.iso())
 
 internal fun TaskEntity.toPayload() =
-    TaskPayload(title, notes, dueDate, dueKind, pinnedToToday, doneAt?.iso(), updatedAt.iso())
+    TaskPayload(title, notes, dueDate, dueKind, pinnedToToday, doneAt?.iso(), updatedAt.iso(), urgent, position)
 
 internal fun StepEntity.toPayload() =
     StepPayload(taskId, routineId, plan, order, title, energy, doneAt?.iso(), updatedAt.iso())

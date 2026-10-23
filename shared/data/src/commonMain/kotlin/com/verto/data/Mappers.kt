@@ -37,6 +37,8 @@ internal fun TaskEntity.toDomain() = Task(
     dueKind = dueKind?.toEnum<DueKind>(),
     pinnedToToday = pinnedToToday,
     doneAt = doneAt?.toInstant(),
+    urgent = urgent,
+    position = position,
 )
 
 internal fun Task.toEntity(updatedAt: Long, deletedAt: Long? = null) = TaskEntity(
@@ -49,6 +51,8 @@ internal fun Task.toEntity(updatedAt: Long, deletedAt: Long? = null) = TaskEntit
     doneAt = doneAt?.toEpochMilliseconds(),
     updatedAt = updatedAt,
     deletedAt = deletedAt,
+    urgent = urgent,
+    position = position,
 )
 
 internal fun StepEntity.toDomain(): Step {
