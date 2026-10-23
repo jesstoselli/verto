@@ -1,16 +1,20 @@
 package com.verto.data.repository
 
+import androidx.room.execSQL
+import androidx.room.useWriterConnection
 import com.verto.data.DataGraph
 import com.verto.data.TestZone
 import com.verto.data.ZoneProvider
 import com.verto.data.db.TaskEntity
 import com.verto.data.localAt
+import com.verto.data.sync.LocalStore
 import com.verto.domain.SettingsSource
 import com.verto.domain.VertoSettings
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -35,6 +39,8 @@ class LegacyTaskMigrationTest {
     }
 
     private suspend fun task(id: String) = graph.db.taskDao().get(id)!!
+
+    private suspend fun sql(statement: String) = graph.db.useWriterConnection { it.execSQL(statement) }
 
     @Test
     fun pinnedWithoutDate_landsOnToday() = runTest {
@@ -111,6 +117,20 @@ class LegacyTaskMigrationTest {
 
         // Even "b", already in shape, goes out: the server may hold it without a position.
         assertEquals(setOf("a", "b"), graph.db.outboxDao().all().map { it.entityId }.toSet())
+    }
+
+    @Test
+    fun failedRun_leavesTheFlagUnset_soTheNextRunRetries() = runTest {
+        legacy("a", pinned = true)
+        sql("CREATE TRIGGER fail_update BEFORE UPDATE ON tasks BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+
+        assertFails { migration.run() }
+        assertNull(graph.db.syncStateDao().get(LocalStore.LIST_FIRST_MIGRATED))
+
+        sql("DROP TRIGGER fail_update")
+        migration.run()
+
+        assertEquals("2026-10-23", task("a").dueDate)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.verto.android
 
 import android.app.Application
+import android.util.Log
 import com.verto.data.db.vertoDatabase
 import com.verto.data.remote.TokenStore
 import com.verto.data.remote.vertoHttpClient
@@ -31,8 +32,14 @@ class VertoApplication : Application() {
         }.koin
         // Blocks on purpose: a save clears the pin flag, so the move to dates must finish before she can edit.
         // It is a one-shot over a handful of rows behind a flag; later launches cost one key lookup.
-        runBlocking { koin.get<LegacyTaskMigration>().run() }
+        // A failure must not crash every launch: the flag stays unset, so the next launch tries again.
+        runCatching { runBlocking { koin.get<LegacyTaskMigration>().run() } }
+            .onFailure { Log.e(TAG, "Legacy task migration failed; retrying on next launch", it) }
         koin.get<SyncScheduler>().start()
         SyncWorker.schedule(this)
+    }
+
+    private companion object {
+        const val TAG = "Verto"
     }
 }
