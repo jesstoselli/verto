@@ -7,6 +7,7 @@ import com.verto.data.repository.StepDraft
 import com.verto.data.repository.TaskDraft
 import com.verto.data.repository.TaskRepository
 import com.verto.domain.model.InboxState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +33,7 @@ data class TaskSheetState(
     val saved: Boolean = false,
     val deleted: Boolean = false,
     val titleMissing: Boolean = false,
+    val saveError: String? = null,
 )
 
 class TaskSheetViewModel(
@@ -125,20 +127,30 @@ class TaskSheetViewModel(
         }
         if (saving) return
         saving = true
+        _state.update { it.copy(saveError = null) }
         viewModelScope.launch {
-            val steps = current.steps.mapIndexed { i, title -> StepDraft(meta[i].id, title) }
-            tasks.save(
-                TaskDraft(
-                    id = args.taskId,
-                    title = current.title,
-                    notes = current.notes,
-                    dueDate = current.date,
-                    urgent = current.urgent,
-                    steps = steps,
-                ),
-            )
-            args.fromInboxId?.let { inbox.setState(it, InboxState.Processed) }
-            _state.update { it.copy(saved = true) }
+            try {
+                val steps = current.steps.mapIndexed { i, title -> StepDraft(meta[i].id, title) }
+                tasks.save(
+                    TaskDraft(
+                        id = args.taskId,
+                        title = current.title,
+                        notes = current.notes,
+                        dueDate = current.date,
+                        urgent = current.urgent,
+                        steps = steps,
+                    ),
+                )
+                args.fromInboxId?.let { inbox.setState(it, InboxState.Processed) }
+                _state.update { it.copy(saved = true) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The sheet stays open with the user's text, so nothing typed is lost.
+                _state.update { it.copy(saveError = SAVE_FAILED) }
+            } finally {
+                saving = false
+            }
         }
     }
 
@@ -148,5 +160,9 @@ class TaskSheetViewModel(
             tasks.delete(id)
             _state.update { it.copy(deleted = true) }
         }
+    }
+
+    private companion object {
+        const val SAVE_FAILED = "Não deu pra salvar. Tenta de novo."
     }
 }

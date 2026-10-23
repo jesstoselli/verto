@@ -4,6 +4,8 @@ import com.verto.data.repository.StepDraft
 import com.verto.data.repository.TaskDraft
 import com.verto.domain.model.InboxSource
 import com.verto.domain.model.InboxState
+import androidx.room.execSQL
+import androidx.room.useWriterConnection
 import com.verto.ui.ViewModelTest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -11,6 +13,7 @@ import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TaskSheetViewModelTest : ViewModelTest() {
@@ -39,6 +42,28 @@ class TaskSheetViewModelTest : ViewModelTest() {
         assertEquals(day, saved.dueDate)
         assertTrue(saved.urgent)
         assertEquals(listOf("separar as brancas", "estender"), saved.steps.map { it.title })
+    }
+
+    private suspend fun sql(statement: String) = graph.db.useWriterConnection { it.execSQL(statement) }
+
+    @Test
+    fun save_failure_keepsTheSheetOpen_andAllowsARetry() = runTest {
+        sql("CREATE TRIGGER fail_insert BEFORE INSERT ON tasks BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+        val vm = viewModel(TaskSheetArgs(initialDate = day))
+        vm.setTitle("Lavar roupa")
+
+        vm.save()
+
+        val failed = vm.state.first { it.saveError != null }
+        assertFalse(failed.saved)
+        assertEquals("Não deu pra salvar. Tenta de novo.", failed.saveError)
+
+        sql("DROP TRIGGER fail_insert")
+        vm.save()
+
+        val retried = vm.state.first { it.saved }
+        assertNull(retried.saveError)
+        assertEquals(listOf("Lavar roupa"), graph.tasks.observeTasks().first().map { it.title })
     }
 
     @Test
