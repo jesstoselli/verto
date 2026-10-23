@@ -7,9 +7,9 @@ import kotlinx.datetime.daysUntil
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.number
 
-private val weekdayNames = listOf("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
+internal val weekdayNames = listOf("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 
-private val monthNames = listOf(
+internal val monthNames = listOf(
     "janeiro", "fevereiro", "março", "abril", "maio", "junho",
     "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
 )
