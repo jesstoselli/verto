@@ -40,6 +40,9 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE deletedAt IS NULL AND seriesId = :seriesId")
     suspend fun occurrencesOf(seriesId: String): List<TaskEntity>
 
+    @Query("SELECT seriesId, dueDate FROM tasks WHERE deletedAt IS NOT NULL AND seriesId IS NOT NULL AND dueDate IS NOT NULL")
+    fun observeDeletedOccurrences(): Flow<List<DeletedOccurrence>>
+
     @Upsert
     suspend fun upsert(entity: TaskEntity)
 }
@@ -89,3 +92,6 @@ interface SyncStateDao {
     @Upsert
     suspend fun put(row: SyncStateEntity)
 }
+
+/** Where a tombstoned occurrence sat: enough for the missed trace, which must not skip over it. */
+data class DeletedOccurrence(val seriesId: String, val dueDate: String)

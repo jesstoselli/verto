@@ -19,7 +19,8 @@ class TaskListRulesTest {
         tasks: List<com.verto.domain.model.Task>,
         steps: List<com.verto.domain.model.Step> = emptyList(),
         now: kotlin.time.Instant = at(15, 12),
-    ) = TaskListRules.build(tasks, steps, now, SaoPaulo, FourAm)
+        deleted: Set<Pair<String, LocalDate>> = emptySet(),
+    ) = TaskListRules.build(tasks, steps, now, SaoPaulo, FourAm, deleted)
 
     @Test
     fun emptyWeek_isStillShown() {
@@ -181,5 +182,35 @@ class TaskListRulesTest {
         val list = build(listOf(occ("o1", 22), occ("o2", 27, doneAt = at(23, 11)), occ("o3", 29)), now = at(23, 12))
         val byId = items(list).associateBy { it.task.id }
         assertEquals(null, byId.getValue("o3").missed)
+    }
+
+    @Test
+    fun tombstonedPredecessor_leavesNoTrace() {
+        // Mon/Tue/Thu series: Monday missed, Tuesday deleted with "Só esse dia", today is Wednesday.
+        val list = build(listOf(occ("o1", 19), occ("o3", 22)), now = at(21, 12), deleted = setOf("s" to d(20)))
+        assertEquals(null, items(list).single { it.task.id == "o3" }.missed)
+    }
+
+    @Test
+    fun tombstoneOfAnotherSeries_doesNotHideTheTrace() {
+        val list = build(listOf(occ("o1", 19), occ("o3", 22)), now = at(21, 12), deleted = setOf("other" to d(20)))
+        assertEquals(d(19), items(list).single { it.task.id == "o3" }.missed)
+    }
+
+    private val tuesdays = com.verto.domain.model.Repeat(setOf(kotlinx.datetime.DayOfWeek.TUESDAY), d(1))
+
+    @Test
+    fun occurrenceOfAnActiveSeries_isRepeating() {
+        val list = build(listOf(task("s", repeat = tuesdays), occ("o1", 27), task("a", dueDate = d(27))), now = at(23, 12))
+        val byId = items(list).associateBy { it.task.id }
+        assertTrue(byId.getValue("o1").repeating)
+        assertFalse(byId.getValue("a").repeating)
+    }
+
+    @Test
+    fun occurrenceOfAStoppedSeries_isNotRepeating() {
+        val stopped = task("s", repeat = tuesdays.copy(days = emptySet(), end = d(23)))
+        val list = build(listOf(stopped, occ("o1", 27)), now = at(23, 12))
+        assertFalse(items(list).single().repeating)
     }
 }

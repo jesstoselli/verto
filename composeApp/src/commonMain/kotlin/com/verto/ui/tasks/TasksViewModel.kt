@@ -78,14 +78,14 @@ class TasksViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
 
     private fun listState(): Flow<TasksUiState> = combine(
-        tasks.observeTasks(),
+        combine(tasks.observeTasks(), tasks.observeDeletedOccurrences(), ::Pair),
         tasks.observeAllSteps(),
         clock,
         tab,
         expanded,
-    ) { taskRows, steps, day, selected, open ->
+    ) { (taskRows, deleted), steps, day, selected, open ->
         TasksUiState(
-            list = TaskListRules.build(taskRows, steps, day.now, day.zone, day.dayStartsAt),
+            list = TaskListRules.build(taskRows, steps, day.now, day.zone, day.dayStartsAt, deleted),
             tab = selected,
             expanded = open,
         )

@@ -218,4 +218,30 @@ class TasksViewModelTest : ViewModelTest() {
         settle()
         assertEquals(start + 2, graph.generationRuns)
     }
+
+    @Test
+    fun deletedDayInBetween_leavesNoTrace_andStoppedSeriesLosesTheIcon() = runTest {
+        graph.advanceTo(uiAt(19, 10))
+        val seriesId = graph.series.createSeries(
+            TaskDraft(null, "Academia"),
+            setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.THURSDAY),
+            start = oct(19),
+            today = oct(19),
+        )
+        val tuesday = graph.tasks.observeTasks().first().single { it.seriesId == seriesId && it.dueDate == oct(20) }.id
+        graph.series.deleteOccurrence(tuesday)
+        graph.advanceTo(uiAt(21, 10))
+        val vm = viewModel()
+
+        val thursday = vm.state.first { state ->
+            state.list?.days?.any { day -> day.date == oct(21) } == true &&
+                state.list?.days?.flatMap { it.items }?.any { it.task.dueDate == oct(22) } == true
+        }.list!!.days.flatMap { it.items }.single { it.task.dueDate == oct(22) }
+        assertEquals(null, thursday.missed)
+        assertTrue(thursday.repeating)
+
+        graph.series.stopSeries(seriesId, oct(23))
+
+        vm.state.first { state -> state.list?.days?.flatMap { it.items }?.single { it.task.dueDate == oct(22) }?.repeating == false }
+    }
 }

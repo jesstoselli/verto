@@ -119,7 +119,7 @@ fun TaskCard(
                                 textDecoration = if (done) TextDecoration.LineThrough else null,
                                 color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                             )
-                            if (task.seriesId != null) {
+                            if (item.repeating) {
                                 Icon(
                                     Icons.Filled.Refresh,
                                     contentDescription = "Repete toda semana",

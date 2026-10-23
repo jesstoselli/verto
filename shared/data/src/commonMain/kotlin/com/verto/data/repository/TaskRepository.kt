@@ -23,6 +23,10 @@ class TaskRepository(
 
     fun observeAllSteps(): Flow<List<Step>> = stepDao.observeActive().map { rows -> rows.map { it.toDomain() } }
 
+    /** (seriesId, date) of every occurrence deleted with "Só esse dia" or by a series change. */
+    fun observeDeletedOccurrences(): Flow<Set<Pair<String, LocalDate>>> =
+        taskDao.observeDeletedOccurrences().map { rows -> rows.map { it.seriesId to LocalDate.parse(it.dueDate) }.toSet() }
+
     suspend fun draftFor(id: String): TaskDraft? {
         val row = taskDao.get(id)?.takeIf { it.deletedAt == null } ?: return null
         return TaskDraft(
