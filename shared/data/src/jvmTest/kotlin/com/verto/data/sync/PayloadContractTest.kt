@@ -80,4 +80,20 @@ class PayloadContractTest {
         assertTrue(""""urgent":true""" in json, json)
         assertTrue(""""position":3""" in json, json)
     }
+
+    @Test
+    fun seriesFields_roundTrip() {
+        val series = TaskEntity(
+            "s", "Remédio", null, null, null, false, null, 1_000, null,
+            repeatDays = "2,4", seriesStart = "2026-10-20", seriesEnd = null,
+        )
+        val occurrence = TaskEntity("o", "Remédio", null, "2026-10-22", null, false, null, 1_000, null, seriesId = "s")
+
+        val seriesJson = SyncJson.encodeToString(series.toPayload())
+        val occurrenceJson = SyncJson.encodeToString(occurrence.toPayload())
+
+        assertTrue(""""repeatDays":[2,4]""" in seriesJson, seriesJson)
+        assertTrue(""""seriesStart":"2026-10-20"""" in seriesJson, seriesJson)
+        assertTrue(""""seriesId":"s"""" in occurrenceJson, occurrenceJson)
+    }
 }

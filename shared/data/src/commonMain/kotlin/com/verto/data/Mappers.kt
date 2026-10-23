@@ -7,7 +7,10 @@ import com.verto.data.sync.toEnum
 import com.verto.domain.model.InboxItem
 import com.verto.domain.model.Step
 import com.verto.domain.model.Task
+import com.verto.domain.model.Repeat
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.isoDayNumber
 import kotlin.time.Instant
 
 private fun Long.toInstant(): Instant = Instant.fromEpochMilliseconds(this)
@@ -23,6 +26,14 @@ internal fun TaskEntity.toDomain() = Task(
     doneAt = doneAt?.toInstant(),
     urgent = urgent,
     position = position,
+    seriesId = seriesId,
+    repeat = seriesStart?.let { start ->
+        Repeat(
+            days = repeatDays.orEmpty().split(',').filter { it.isNotBlank() }.map { DayOfWeek(it.toInt()) }.toSet(),
+            start = LocalDate.parse(start),
+            end = seriesEnd?.let { LocalDate.parse(it) },
+        )
+    },
 )
 
 /** A write through the app means she picked the date herself, so the legacy pin is cleared. */
@@ -38,6 +49,10 @@ internal fun Task.toEntity(updatedAt: Long, deletedAt: Long? = null) = TaskEntit
     deletedAt = deletedAt,
     urgent = urgent,
     position = position,
+    repeatDays = repeat?.days?.map { it.isoDayNumber }?.sorted()?.joinToString(","),
+    seriesStart = repeat?.start?.toString(),
+    seriesEnd = repeat?.end?.toString(),
+    seriesId = seriesId,
 )
 
 // Steps without a task were routine steps; the migration and the decoder keep them out of the table.

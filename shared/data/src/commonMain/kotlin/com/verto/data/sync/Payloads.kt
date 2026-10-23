@@ -39,6 +39,10 @@ internal data class TaskPayload(
     val updatedAt: String? = null,
     val urgent: Boolean = false,
     val position: Int? = null,
+    val repeatDays: List<Int>? = null,
+    val seriesStart: String? = null,
+    val seriesEnd: String? = null,
+    val seriesId: String? = null,
 )
 
 @Serializable
@@ -59,6 +63,8 @@ internal fun InboxItemEntity.toPayload() = InboxPayload(text, createdAt.iso(), s
 
 internal fun TaskEntity.toPayload() = TaskPayload(
     title, notes, dueDate, dueKind = null, pinnedToToday = false, doneAt?.iso(), updatedAt.iso(), urgent, position,
+    repeatDays = repeatDays?.let { days -> days.split(',').filter { it.isNotBlank() }.map { it.toInt() } },
+    seriesStart, seriesEnd, seriesId,
 )
 
 internal fun StepEntity.toPayload() =

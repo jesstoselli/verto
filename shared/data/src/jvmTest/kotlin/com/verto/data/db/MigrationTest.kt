@@ -89,6 +89,29 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun version4Database_upgradesWithSeriesColumnsNull() = runTest {
+        val file = File.createTempFile("verto-v4", ".db").apply { delete() }
+        try {
+            createDatabase(file, 4)
+
+            val db = vertoDatabase(file)
+            try {
+                val task = db.taskDao().get("t1")
+                assertEquals("Fazer IR", task?.title)
+                assertNull(task?.repeatDays)
+                assertNull(task?.seriesStart)
+                assertNull(task?.seriesEnd)
+                assertNull(task?.seriesId)
+                assertEquals(listOf("t1"), db.outboxDao().all().map { it.entityId })
+            } finally {
+                db.close()
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
     private suspend fun tablesNamed(db: VertoDatabase, vararg names: String): List<String> =
         db.useReaderConnection { connection ->
             connection.usePrepared("SELECT name FROM sqlite_master WHERE type = 'table'") { statement ->

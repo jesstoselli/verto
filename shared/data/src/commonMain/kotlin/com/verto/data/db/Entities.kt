@@ -30,6 +30,11 @@ data class TaskEntity(
     val deletedAt: Long?,
     @ColumnInfo(defaultValue = "0") val urgent: Boolean = false,
     @ColumnInfo(defaultValue = "0") val position: Int = 0,
+    // ISO day numbers like "2,4"; empty once the series is stopped. Only the series record has it.
+    @ColumnInfo(defaultValue = "NULL") val repeatDays: String? = null,
+    @ColumnInfo(defaultValue = "NULL") val seriesStart: String? = null,
+    @ColumnInfo(defaultValue = "NULL") val seriesEnd: String? = null,
+    @ColumnInfo(defaultValue = "NULL") val seriesId: String? = null,
 )
 
 // routineId, plan and energy are legacy columns: new writes leave them null / "low", but the table keeps them.

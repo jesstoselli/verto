@@ -1,5 +1,6 @@
 package com.verto.domain.model
 
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlin.time.Instant
 
@@ -25,7 +26,21 @@ data class Task(
     val doneAt: Instant?,
     val urgent: Boolean = false,
     val position: Int = 0,
-)
+    /** Set on a generated occurrence: the id of the series record it came from. */
+    val seriesId: String? = null,
+    /** Set on the series record itself, which is a template and never shows up as a task. */
+    val repeat: Repeat? = null,
+) {
+    val isSeries: Boolean get() = repeat != null
+}
+
+data class Repeat(
+    val days: Set<DayOfWeek>,
+    val start: LocalDate,
+    val end: LocalDate? = null,
+) {
+    val active: Boolean get() = days.isNotEmpty() && end == null
+}
 
 data class Step(
     val id: String,

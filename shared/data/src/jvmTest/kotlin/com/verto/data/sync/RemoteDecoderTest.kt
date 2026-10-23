@@ -95,4 +95,28 @@ class RemoteDecoderTest {
         assertEquals(false, task.urgent)
         assertEquals(Int.MAX_VALUE, task.position)
     }
+
+    @Test
+    fun seriesAndOccurrence_decode() {
+        val series = TaskEntity(
+            "s", "Remédio", null, null, null, false, null, 1_000, null,
+            repeatDays = "2,4", seriesStart = "2026-10-20", seriesEnd = "2026-12-31",
+        )
+        val stopped = series.copy(id = "s2", repeatDays = "", seriesEnd = null)
+        val occurrence = TaskEntity("o", "Remédio", null, "2026-10-22", null, false, null, 1_000, null, seriesId = "s")
+
+        assertEquals(series, roundTrip("task", "s", SyncJson.encodeToString(series.toPayload()), null))
+        assertEquals(stopped, roundTrip("task", "s2", SyncJson.encodeToString(stopped.toPayload()), null))
+        assertEquals(occurrence, roundTrip("task", "o", SyncJson.encodeToString(occurrence.toPayload()), null))
+    }
+
+    @Test
+    fun tombstoneWithFullPayload_decodesAsDeletedRow() {
+        val task = TaskEntity("o", "Remédio", null, "2026-10-22", null, false, null, 1_000, null, seriesId = "s")
+
+        val row = roundTrip<TaskEntity>("task", "o", SyncJson.encodeToString(task.toPayload()), 7_000)
+
+        assertEquals(7_000L, row.deletedAt)
+        assertEquals("s", row.seriesId)
+    }
 }
