@@ -108,80 +108,95 @@ fun TaskSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .imePadding(),
         ) {
-            OutlinedTextField(
-                value = state.title,
-                onValueChange = viewModel::setTitle,
-                textStyle = MaterialTheme.typography.fieldText,
-                modifier = Modifier.fillMaxWidth().focusRequester(titleFocus),
-                placeholder = { Text("O que precisa ser feito?") },
-                singleLine = true,
-                isError = state.titleMissing,
-                supportingText = if (state.titleMissing) ({ Text("Dá um nome pra tarefa.") }) else null,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-            )
+            // Only the fields scroll; the save bar below stays above the keyboard however long the form gets.
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                OutlinedTextField(
+                    value = state.title,
+                    onValueChange = viewModel::setTitle,
+                    textStyle = MaterialTheme.typography.fieldText,
+                    modifier = Modifier.fillMaxWidth().focusRequester(titleFocus),
+                    placeholder = { Text("O que precisa ser feito?") },
+                    singleLine = true,
+                    isError = state.titleMissing,
+                    supportingText = if (state.titleMissing) ({ Text("Dá um nome pra tarefa.") }) else null,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                )
 
-            SectionLabel("QUANDO")
-            val choices = remember(today) { dateChoices(today) }
-            val quickDates = remember(choices) { choices.filterIsInstance<DateChoice.On>().map { it.date } }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                choices.forEach { choice ->
-                    when (choice) {
-                        is DateChoice.On -> FilterChip(
-                            selected = state.date == choice.date,
-                            onClick = { viewModel.setDate(choice.date) },
-                            label = { Text(choice.label) },
-                        )
-                        DateChoice.Pick -> {
-                            val picked = state.date?.takeIf { it !in quickDates }
-                            FilterChip(
-                                selected = picked != null,
-                                onClick = { pickingDate = true },
-                                label = { Text(pickLabel(picked)) },
+                SectionLabel("QUANDO")
+                val choices = remember(today) { dateChoices(today) }
+                val quickDates = remember(choices) { choices.filterIsInstance<DateChoice.On>().map { it.date } }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    choices.forEach { choice ->
+                        when (choice) {
+                            is DateChoice.On -> FilterChip(
+                                selected = state.date == choice.date,
+                                onClick = { viewModel.setDate(choice.date) },
+                                label = { Text(choice.label) },
+                            )
+                            DateChoice.Pick -> {
+                                val picked = state.date?.takeIf { it !in quickDates }
+                                FilterChip(
+                                    selected = picked != null,
+                                    onClick = { pickingDate = true },
+                                    label = { Text(pickLabel(picked)) },
+                                )
+                            }
+                            DateChoice.NoDate -> FilterChip(
+                                selected = state.date == null,
+                                onClick = { viewModel.setDate(null) },
+                                label = { Text("Sem data") },
                             )
                         }
-                        DateChoice.NoDate -> FilterChip(
-                            selected = state.date == null,
-                            onClick = { viewModel.setDate(null) },
-                            label = { Text("Sem data") },
-                        )
                     }
+                }
+
+                UrgentRow(urgent = state.urgent, onToggle = viewModel::toggleUrgent)
+
+                SectionLabel("PASSOS (OPCIONAL)")
+                StepFields(
+                    steps = state.steps,
+                    onChange = viewModel::setStep,
+                    onAddAfter = viewModel::addStepAfter,
+                    onRemove = viewModel::removeStep,
+                    onMove = viewModel::moveStep,
+                )
+
+                OutlinedTextField(
+                    value = state.notes,
+                    onValueChange = viewModel::setNotes,
+                    textStyle = MaterialTheme.typography.fieldText,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Notas (opcional)") },
+                    minLines = 2,
+                )
+
+                if (state.isEdit) {
+                    TextButton(
+                        onClick = viewModel::delete,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text("Excluir tarefa") }
                 }
             }
 
-            UrgentRow(urgent = state.urgent, onToggle = viewModel::toggleUrgent)
-
-            SectionLabel("PASSOS (OPCIONAL)")
-            StepFields(
-                steps = state.steps,
-                onChange = viewModel::setStep,
-                onAddAfter = viewModel::addStepAfter,
-                onRemove = viewModel::removeStep,
-                onMove = viewModel::moveStep,
-            )
-
-            OutlinedTextField(
-                value = state.notes,
-                onValueChange = viewModel::setNotes,
-                textStyle = MaterialTheme.typography.fieldText,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Notas (opcional)") },
-                minLines = 2,
-            )
-
-            Button(onClick = viewModel::save, modifier = Modifier.fillMaxWidth()) { Text("Salvar") }
-            if (state.isEdit) {
-                TextButton(
-                    onClick = viewModel::delete,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text("Excluir tarefa") }
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                state.saveError?.let { message ->
+                    Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                }
+                Button(onClick = viewModel::save, modifier = Modifier.fillMaxWidth()) { Text("Salvar") }
             }
         }
     }
