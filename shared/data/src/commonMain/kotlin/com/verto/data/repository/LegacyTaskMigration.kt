@@ -25,8 +25,12 @@ class LegacyTaskMigration(
         store.write {
             val byNewDate = tasks.groupBy { if (it.pinnedToToday) today else it.dueDate }
             for ((newDate, group) in byNewDate) {
-                // Old date first (undated last), then creation order stands in for id order.
-                val ordered = group.sortedWith(compareBy<TaskEntity, String?>(nullsLast()) { it.dueDate }.thenBy { it.id })
+                // The old "Hoje" sorted by date (undated last), then title; ids are random, so they only break exact ties.
+                val ordered = group.sortedWith(
+                    compareBy<TaskEntity, String?>(nullsLast()) { it.dueDate }
+                        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+                        .thenBy { it.id },
+                )
                 ordered.forEachIndexed { index, task ->
                     val migrated = task.copy(
                         dueDate = newDate,
@@ -34,7 +38,9 @@ class LegacyTaskMigration(
                         pinnedToToday = false,
                         position = index,
                     )
-                    if (migrated != task) put(migrated.copy(updatedAt = now.toEpochMilliseconds()))
+                    // Queued even when unchanged: the server may hold this record without a position, and
+                    // another install would read it back as Int.MAX_VALUE.
+                    put(migrated.copy(updatedAt = now.toEpochMilliseconds()))
                 }
             }
             store.db.syncStateDao().put(SyncStateEntity(LocalStore.LIST_FIRST_MIGRATED, "1"))

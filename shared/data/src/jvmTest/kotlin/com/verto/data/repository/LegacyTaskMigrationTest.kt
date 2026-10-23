@@ -23,8 +23,15 @@ class LegacyTaskMigrationTest {
     @AfterTest
     fun close() = graph.db.close()
 
-    private suspend fun legacy(id: String, dueDate: String? = null, pinned: Boolean = false, kind: String? = null, position: Int = 0) {
-        graph.db.taskDao().upsert(TaskEntity(id, id, null, dueDate, kind, pinned, null, 1_000, null, false, position))
+    private suspend fun legacy(
+        id: String,
+        dueDate: String? = null,
+        pinned: Boolean = false,
+        kind: String? = null,
+        position: Int = 0,
+        title: String = id,
+    ) {
+        graph.db.taskDao().upsert(TaskEntity(id, title, null, dueDate, kind, pinned, null, 1_000, null, false, position))
     }
 
     private suspend fun task(id: String) = graph.db.taskDao().get(id)!!
@@ -85,14 +92,25 @@ class LegacyTaskMigrationTest {
     }
 
     @Test
+    fun sameOldDate_keepsTitleOrder_notIdOrder() = runTest {
+        legacy("z", dueDate = "2026-10-23", title = "Arrumar")
+        legacy("m", dueDate = "2026-10-23", title = "Banco")
+        legacy("a", dueDate = "2026-10-23", title = "Correio")
+
+        migration.run()
+
+        assertEquals(listOf(0, 1, 2), listOf("z", "m", "a").map { task(it).position })
+    }
+
+    @Test
     fun changes_areQueued() = runTest {
         legacy("a", pinned = true)
         legacy("b", dueDate = "2026-10-30", position = 0)
 
         migration.run()
 
-        // "b" is already as it should be, so only "a" goes out.
-        assertEquals(listOf("a"), graph.db.outboxDao().all().map { it.entityId })
+        // Even "b", already in shape, goes out: the server may hold it without a position.
+        assertEquals(setOf("a", "b"), graph.db.outboxDao().all().map { it.entityId }.toSet())
     }
 
     @Test

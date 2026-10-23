@@ -76,6 +76,19 @@ class TaskListRulesTest {
     }
 
     @Test
+    fun positionTies_sortByTitle_thenId() {
+        val list = build(
+            listOf(
+                com.verto.domain.model.Task("id-1", "Zelar", null, d(15), null, position = Int.MAX_VALUE),
+                com.verto.domain.model.Task("id-2", "Arrumar", null, d(15), null, position = Int.MAX_VALUE),
+                com.verto.domain.model.Task("id-0", "Arrumar", null, d(15), null, position = Int.MAX_VALUE),
+                com.verto.domain.model.Task("id-3", "Mercado", null, d(15), null, position = 0),
+            ),
+        )
+        assertEquals(listOf("id-3", "id-0", "id-2", "id-1"), list.days[0].items.map { it.task.id })
+    }
+
+    @Test
     fun someday_isSeparate() {
         val list = build(
             listOf(

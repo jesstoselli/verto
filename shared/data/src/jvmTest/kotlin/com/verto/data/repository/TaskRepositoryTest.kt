@@ -123,6 +123,19 @@ class TaskRepositoryTest {
     }
 
     @Test
+    fun save_afterARecordWithoutPosition_stillGoesLast() = runTest {
+        // A pulled record that never had a position is stored at Int.MAX_VALUE.
+        graph.db.taskDao().upsert(TaskEntity("legacy", "Banco", null, oct16.toString(), null, false, null, 1_000, null, false, Int.MAX_VALUE))
+        val first = tasks.save(TaskDraft(null, "a", dueDate = oct16))
+
+        val id = tasks.save(TaskDraft(null, "Arrumar", dueDate = oct16))
+
+        val day = tasks.observeTasks().first().filter { it.dueDate == oct16 }.sortedWith(compareBy({ it.position }, { it.title }))
+        assertEquals(listOf("legacy", first, id), day.map { it.id })
+        assertTrue(day.all { it.position >= 0 })
+    }
+
+    @Test
     fun save_sameDate_keepsPosition() = runTest {
         val a = tasks.save(TaskDraft(null, "a", dueDate = oct16))
         val b = tasks.save(TaskDraft(null, "b", dueDate = oct16))

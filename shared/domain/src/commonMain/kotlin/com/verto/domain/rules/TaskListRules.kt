@@ -51,7 +51,8 @@ object TaskListRules {
         val stepsByTask = steps.groupBy { it.taskId }
 
         fun itemsOf(list: List<Task>) = list
-            .sortedWith(compareBy<Task> { it.position }.thenBy { it.id })
+            // Records pulled without a position all share Int.MAX_VALUE; title keeps them in the old "Hoje" order.
+            .sortedWith(compareBy<Task> { it.position }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }.thenBy { it.id })
             .map { TaskItem(it, stepsByTask[it.id].orEmpty().sortedBy { s -> s.order }) }
 
         val dated = visible.filter { it.dueDate != null }.groupBy { it.dueDate!! }

@@ -4,6 +4,7 @@ import com.verto.data.IdGenerator
 import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
 import com.verto.data.sync.LocalStore
+import com.verto.data.sync.WriteScope
 import com.verto.data.sync.LOW_ENERGY
 import com.verto.data.toDomain
 import com.verto.data.toEntity
@@ -72,7 +73,7 @@ class TaskRepository(
             val dueDate = draft.dueDate
             // A day change (or a new task) joins the end of that day; otherwise the user's order stays.
             val position = if (existing == null || existing.dueDate != dueDate?.toString()) {
-                (taskDao.maxPositionOn(dueDate?.toString(), id)?.plus(1)) ?: 0
+                nextPositionOn(dueDate?.toString(), id, nowMs)
             } else {
                 existing.position
             }
@@ -92,6 +93,22 @@ class TaskRepository(
             put(task.copy(doneAt = doneAt).toEntity(nowMs))
         }
         return id
+    }
+
+    /**
+     * A record pulled without a position sits at Int.MAX_VALUE, where "max + 1" would wrap to the top;
+     * renumbering the day first keeps a new task at the end.
+     */
+    private suspend fun WriteScope.nextPositionOn(dueDate: String?, excludingId: String, nowMs: Long): Int {
+        val max = taskDao.maxPositionOn(dueDate, excludingId) ?: return 0
+        if (max < Int.MAX_VALUE) return max + 1
+        val day = taskDao.active()
+            .filter { it.dueDate == dueDate && it.id != excludingId }
+            .sortedWith(compareBy<TaskEntity> { it.position }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }.thenBy { it.id })
+        day.forEachIndexed { index, row ->
+            if (row.position != index) put(row.copy(position = index, updatedAt = nowMs))
+        }
+        return day.size
     }
 
     /** Finishing checks every open step, so the list never shows a done task with unchecked steps. */
