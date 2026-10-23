@@ -7,11 +7,11 @@ import com.verto.data.ZoneProvider
 import com.verto.data.remote.AuthSession
 import com.verto.data.remote.TokenStore
 import com.verto.data.remote.VertoApi
-import com.verto.data.repository.GenerationGate
 import com.verto.data.repository.InboxRepository
 import com.verto.data.repository.LegacyTaskMigration
 import com.verto.data.repository.SeriesRepository
 import com.verto.data.repository.TaskRepository
+import com.verto.data.repository.firstSyncGate
 import com.verto.data.settings.SettingsRepository
 import com.verto.data.sync.LocalStore
 import com.verto.data.sync.SyncEngine
@@ -47,11 +47,9 @@ val vertoModule = module {
     single { LocalStore(get()) }
     singleOf(::InboxRepository)
     singleOf(::TaskRepository)
-    // Signed out there is no server to clobber; signed in, wait for the first pull (cursor > 0).
     single {
         val tokens = get<TokenStore>()
-        val store = get<LocalStore>()
-        GenerationGate { tokens.load() == null || store.cursor() > 0 }
+        firstSyncGate(signedIn = { tokens.load() != null }, store = get())
     }
     singleOf(::SeriesRepository)
     single { VertoApi(get()) }
@@ -61,7 +59,9 @@ val vertoModule = module {
         val clock = get<Clock>()
         val zones = get<ZoneProvider>()
         val settings = get<SettingsSource>()
-        SyncEngine(get(), get(), get(), clock, today = { LogicalDay.of(clock.now(), zones.current(), settings.current().dayStartsAt) })
+        val series = get<SeriesRepository>()
+        val today = { LogicalDay.of(clock.now(), zones.current(), settings.current().dayStartsAt) }
+        SyncEngine(get(), get(), get(), clock, today = today, afterPull = { series.ensureOccurrences(today()) })
     }
     // Lives as long as the process: syncing must not stop when a screen goes away.
     single { SyncScheduler.of(get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }

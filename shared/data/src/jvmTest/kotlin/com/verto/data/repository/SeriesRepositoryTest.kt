@@ -90,6 +90,70 @@ class SeriesRepositoryTest {
         assertEquals(outbox, graph.db.outboxDao().all())
     }
 
+    private suspend fun queued(): Set<String> = graph.db.outboxDao().all().map { it.entityId }.toSet()
+
+    private suspend fun pull(cursor: Long, vararg rows: Any) {
+        val changes = rows.map { row ->
+            when (row) {
+                is TaskEntity -> RemoteChange("task", row.id, SyncJson.encodeToString(row.toPayload()), row.deletedAt)
+                is StepEntity -> RemoteChange("step", row.id, SyncJson.encodeToString(row.toPayload()), row.deletedAt)
+                else -> error("unexpected row $row")
+            }
+        }
+        graph.store.applyRemote(changes, cursor = cursor, receivedAt = 9_000, today = today)
+    }
+
+    @Test
+    fun ensure_doesNotQueueUntouchedOccurrences() = runTest {
+        val sid = series.createSeries(gym("alongar"), tueThu, start = today, today = today)
+
+        assertEquals(2, liveOccurrences(sid).size)
+        assertEquals(setOf(sid) + stepsOf(sid).map { it.id }, queued())
+    }
+
+    @Test
+    fun pulledDoneOccurrence_winsOverGeneratedOne() = runTest {
+        val sid = series.createSeries(gym("alongar"), tueThu, start = today, today = today)
+        val tuesday = occurrenceId(sid, oct(27))
+        val step = stepsOf(tuesday).single()
+
+        pull(1, taskDao.get(tuesday)!!.copy(doneAt = 5_000, updatedAt = 5_000), step.copy(doneAt = 5_000, updatedAt = 5_000))
+
+        assertEquals(5_000, taskDao.get(tuesday)!!.doneAt)
+        assertEquals(5_000, stepDao.get(step.id)!!.doneAt)
+    }
+
+    @Test
+    fun touchingAGeneratedStep_queuesStepAndParent() = runTest {
+        val sid = series.createSeries(gym("alongar", "correr"), tueThu, start = today, today = today)
+        val tuesday = occurrenceId(sid, oct(27))
+        val (stretch, run) = stepsOf(tuesday)
+
+        tasks.toggleStep(stretch.id)
+
+        // The sibling goes too: a phone that pulls the parent never generates its steps.
+        assertTrue(queued().containsAll(listOf(tuesday, stretch.id, run.id)))
+        assertTrue(occurrenceId(sid, oct(29)) !in queued())
+        val sent = graph.db.outboxDao().all().associateBy { it.entityId }
+        assertTrue(sent.getValue(tuesday).seq < sent.getValue(stretch.id).seq)
+    }
+
+    @Test
+    fun ensureBetweenPullPages_doesNotOverwrite() = runTest {
+        val record = TaskEntity("s1", "Academia", null, null, null, false, null, 1_000, null, repeatDays = "2,4", seriesStart = "2026-10-20")
+        pull(1, record)
+
+        series.ensureOccurrences(today)
+        val tuesday = occurrenceId("s1", oct(27))
+        assertNull(taskDao.get(tuesday)!!.doneAt)
+
+        val done = TaskEntity(tuesday, "Academia", null, "2026-10-27", null, false, 4_000, 4_000, null, seriesId = "s1")
+        pull(2, done)
+
+        assertEquals(4_000, taskDao.get(tuesday)!!.doneAt)
+        assertTrue(tuesday !in queued())
+    }
+
     @Test
     fun deletedOccurrence_isNotRegenerated() = runTest {
         val sid = series.createSeries(gym("alongar"), tueThu, start = today, today = today)

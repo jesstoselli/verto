@@ -28,6 +28,7 @@ sealed interface SyncOutcome {
 /**
  * Push first, then pull: a local change is on the server before the pull runs, so the
  * "last write to reach the server wins" rule never undoes something done on this phone.
+ * [afterPull] runs once a sync completes (occurrence generation), so it sees everything pulled.
  */
 class SyncEngine(
     private val store: LocalStore,
@@ -37,6 +38,7 @@ class SyncEngine(
     private val today: () -> LocalDate,
     private val pushBatch: Int = 200,
     private val pullPage: Int = 500,
+    private val afterPull: suspend () -> Unit = {},
 ) {
     private val running = Mutex()
 
@@ -46,6 +48,8 @@ class SyncEngine(
             pull()
             val now = clock.now()
             store.setLastSyncedAt(now)
+            // Here, under the lock, generation never runs between two pull pages from the sync side.
+            afterPull()
             SyncOutcome.Synced(now, someRejected)
         } catch (e: CancellationException) {
             throw e

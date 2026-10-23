@@ -35,9 +35,13 @@ class SyncEngineTest {
         otherPhone.db.close()
     }
 
-    private fun DataGraph.engine(signedIn: Boolean = true, pullPage: Int = 500): SyncEngine {
+    private fun DataGraph.engine(
+        signedIn: Boolean = true,
+        pullPage: Int = 500,
+        afterPull: suspend () -> Unit = { series.ensureOccurrences(Today) },
+    ): SyncEngine {
         val tokens = InMemoryTokenStore(if (signedIn) server.signedInSession() else null)
-        return SyncEngine(store, server.api, AuthSession(server.api, tokens), clock, today = { Today }, pullPage = pullPage)
+        return SyncEngine(store, server.api, AuthSession(server.api, tokens), clock, today = { Today }, pullPage = pullPage, afterPull = afterPull)
     }
 
     private fun taskPayload(title: String) = buildJsonObject {
@@ -215,6 +219,62 @@ class SyncEngineTest {
 
         val sent = server.records.getValue("inbox_item" to "22222222-2222-2222-2222-222222222222").payload.jsonObject
         assertEquals("2023-11-14T22:13:20Z", sent["updatedAt"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun afterPull_runsOnceTheSyncIsRecorded() = runTest {
+        var seenSyncedAt: kotlin.time.Instant? = null
+        var calls = 0
+
+        phone.engine(afterPull = { calls++; seenSyncedAt = phone.store.lastSyncedAt() }).sync()
+
+        assertEquals(1, calls)
+        assertEquals(phone.store.lastSyncedAt(), seenSyncedAt)
+        assertTrue(seenSyncedAt != null)
+    }
+
+    @Test
+    fun afterPull_isSkippedWhenTheSyncFails() = runTest {
+        var calls = 0
+        server.offline = true
+
+        phone.engine(afterPull = { calls++ }).sync()
+
+        assertEquals(0, calls)
+    }
+
+    @Test
+    fun secondPhone_generatedOccurrence_neverOverwritesADoneOne() = runTest {
+        val tueThu = setOf(kotlinx.datetime.DayOfWeek.TUESDAY, kotlinx.datetime.DayOfWeek.THURSDAY)
+        val sid = phone.series.createSeries(TaskDraft(null, "Academia", steps = listOf(StepDraft(null, "alongar"))), tueThu, start = Today, today = Today)
+        phone.engine().sync()
+        otherPhone.engine().sync()
+        val nextWeek = kotlinx.datetime.LocalDate(2026, 10, 30)
+        val tuesday = com.verto.data.DeterministicIds.of("occurrence", sid, "2026-11-03")
+
+        // A week later she finishes Tuesday on the first phone; the second one generates it before pulling.
+        phone.series.ensureOccurrences(nextWeek)
+        phone.tasks.setDone(tuesday, true)
+        phone.engine().sync()
+        otherPhone.series.ensureOccurrences(nextWeek)
+        otherPhone.engine().sync()
+
+        assertTrue(otherPhone.db.taskDao().get(tuesday)!!.doneAt != null)
+        assertTrue(otherPhone.db.stepDao().forTask(tuesday).all { it.doneAt != null })
+        assertTrue(server.records.getValue("task" to tuesday).payload.jsonObject["doneAt"] !is kotlinx.serialization.json.JsonNull)
+    }
+
+    @Test
+    fun generationGate_waitsForACompletedSync() = runTest {
+        val gate = com.verto.data.repository.firstSyncGate({ true }, phone.store)
+        phone.store.applyRemote(emptyList(), cursor = 3, receivedAt = 0, today = Today)
+
+        assertEquals(false, gate.open())
+
+        phone.store.setLastSyncedAt(phone.clock.now())
+        assertEquals(true, gate.open())
+
+        assertEquals(true, com.verto.data.repository.firstSyncGate({ false }, otherPhone.store).open())
     }
 
     @Test

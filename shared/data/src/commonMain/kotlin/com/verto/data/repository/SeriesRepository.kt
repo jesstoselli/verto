@@ -24,6 +24,13 @@ fun interface GenerationGate {
 }
 
 /**
+ * Signed out there is no server to clobber. Signed in, wait for a whole sync: the cursor moves per page,
+ * so a reinstall would otherwise generate between pages, before the later pages bring the real records.
+ */
+fun firstSyncGate(signedIn: suspend () -> Boolean, store: LocalStore) =
+    GenerationGate { !signedIn() || store.lastSyncedAt() != null }
+
+/**
  * Weekly series: a template task record (undated, with `repeatDays`) plus one ordinary task per day,
  * generated for the coming week under ids derived from (series, date).
  */
@@ -134,11 +141,15 @@ class SeriesRepository(
         }
     }
 
-    /** Never rewrites a row that exists locally, live or deleted, so a pulled tombstone or edit always wins. */
+    /**
+     * Never rewrites a row that exists locally, live or deleted, and never queues what it generates, so a
+     * pulled tombstone or edit always wins (see [WriteScope.putGenerated]).
+     */
     suspend fun ensureOccurrences(today: LocalDate) {
         if (!gate.open()) return
         val nowMs = clock.now().toEpochMilliseconds()
         store.write {
+            keepGenerated { it.deletedAt == null && it.doneAt == null && it.dueDate?.let { d -> LocalDate.parse(d) >= today } == true }
             for (series in taskDao.active().filter { !it.repeatDays.isNullOrEmpty() }) {
                 val repeat = series.toDomain().repeat ?: continue
                 val template = stepDao.forTask(series.id)
@@ -152,12 +163,11 @@ class SeriesRepository(
     }
 
     private suspend fun WriteScope.generate(series: TaskEntity, template: List<StepEntity>, id: String, date: LocalDate, nowMs: Long) {
-        template.forEachIndexed { index, step ->
+        val steps = template.mapIndexedNotNull { index, step ->
             val stepId = DeterministicIds.of("step", id, index.toString())
-            if (stepDao.get(stepId) != null) return@forEachIndexed
-            put(newStep(stepId, id, index, step.title, nowMs))
+            if (stepDao.get(stepId) != null) null else newStep(stepId, id, index, step.title, nowMs)
         }
-        put(
+        putGenerated(
             TaskEntity(
                 id = id,
                 title = series.title,
@@ -172,6 +182,7 @@ class SeriesRepository(
                 position = nextPositionOn(taskDao, date.toString(), id, nowMs),
                 seriesId = series.id,
             ),
+            steps,
         )
     }
 

@@ -58,12 +58,18 @@ class LocalStore(val db: VertoDatabase) {
                     when (val decoded = RemoteDecoder.decode(change.entityType, change.id, change.payload, change.deletedAt, receivedAt, today)) {
                         is Decoded.Row -> {
                             upsertQuietly(decoded.entity)
+                            // The server knows it now, so a later touch has no siblings to send along.
+                            when (val row = decoded.entity) {
+                                is TaskEntity -> forgetGenerated(db, row.id)
+                                is StepEntity -> row.taskId?.let { forgetGenerated(db, it) }
+                            }
                             stillParked.remove(key)
                         }
                         Decoded.Ignored -> stillParked.remove(key)
                         // The server accepts tombstones with a minimal payload: delete by id.
                         Decoded.Unreadable -> if (change.deletedAt != null) {
                             markDeleted(change.entityType, change.id, change.deletedAt)
+                            if (change.entityType == "task") forgetGenerated(db, change.id)
                             stillParked.remove(key)
                         } else {
                             stillParked[key] = change
@@ -110,7 +116,22 @@ class LocalStore(val db: VertoDatabase) {
         const val LAST_SYNCED_AT = "last_synced_at"
         const val PARKED = "parked_changes"
         const val LIST_FIRST_MIGRATED = "list_first_migrated"
+        const val GENERATED = "generated_occurrences"
     }
+}
+
+private suspend fun generatedIds(db: VertoDatabase): Set<String> =
+    db.syncStateDao().get(LocalStore.GENERATED)?.let { SyncJson.decodeFromString<List<String>>(it).toSet() } ?: emptySet()
+
+private suspend fun saveGeneratedIds(db: VertoDatabase, ids: Set<String>) =
+    db.syncStateDao().put(SyncStateEntity(LocalStore.GENERATED, SyncJson.encodeToString(ids.sorted())))
+
+/** True when [taskId] was still an untouched generated occurrence. */
+private suspend fun forgetGenerated(db: VertoDatabase, taskId: String): Boolean {
+    val ids = generatedIds(db)
+    if (taskId !in ids) return false
+    saveGeneratedIds(db, ids - taskId)
+    return true
 }
 
 class WriteScope internal constructor(private val db: VertoDatabase) {
@@ -122,13 +143,46 @@ class WriteScope internal constructor(private val db: VertoDatabase) {
 
     suspend fun put(entity: TaskEntity) {
         db.taskDao().upsert(entity)
-        enqueue("task", entity.id, SyncJson.encodeToString(entity.toPayload()), entity.deletedAt, entity.updatedAt)
+        val wasGenerated = forgetGenerated(db, entity.id)
+        enqueue(entity)
+        if (wasGenerated) db.stepDao().forTask(entity.id).forEach { enqueue(it) }
     }
 
     suspend fun put(entity: StepEntity) {
         db.stepDao().upsert(entity)
-        enqueue("step", entity.id, SyncJson.encodeToString(entity.toPayload()), entity.deletedAt, entity.updatedAt)
+        val taskId = entity.taskId
+        // Parent first, then every sibling: a phone that pulls the parent never generates its steps.
+        if (taskId != null && forgetGenerated(db, taskId)) {
+            db.taskDao().get(taskId)?.let { enqueue(it) }
+            db.stepDao().forTask(taskId).forEach { enqueue(it) }
+        }
+        enqueue(entity)
     }
+
+    /**
+     * The one write that skips the outbox. An untouched occurrence is derived the same way on every phone,
+     * so pushing it could only overwrite a done or deleted copy on the server; a pulled copy must win over
+     * it instead, which works because nothing for it is pending. The first [put] on it or one of its steps
+     * queues the whole occurrence.
+     */
+    internal suspend fun putGenerated(task: TaskEntity, steps: List<StepEntity>) {
+        steps.forEach { db.stepDao().upsert(it) }
+        db.taskDao().upsert(task)
+        saveGeneratedIds(db, generatedIds(db) + task.id)
+    }
+
+    /** Keeps the untouched set to occurrences that can still be touched, so it does not grow forever. */
+    internal suspend fun keepGenerated(stillOpen: suspend (TaskEntity) -> Boolean) {
+        val ids = generatedIds(db)
+        val kept = ids.filter { id -> db.taskDao().get(id)?.let { stillOpen(it) } == true }.toSet()
+        if (kept != ids) saveGeneratedIds(db, kept)
+    }
+
+    private suspend fun enqueue(entity: TaskEntity) =
+        enqueue("task", entity.id, SyncJson.encodeToString(entity.toPayload()), entity.deletedAt, entity.updatedAt)
+
+    private suspend fun enqueue(entity: StepEntity) =
+        enqueue("step", entity.id, SyncJson.encodeToString(entity.toPayload()), entity.deletedAt, entity.updatedAt)
 
     private suspend fun enqueue(type: String, id: String, payload: String, deletedAt: Long?, updatedAt: Long) =
         db.outboxDao().enqueue(
