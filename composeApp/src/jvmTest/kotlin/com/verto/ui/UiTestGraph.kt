@@ -1,8 +1,12 @@
 package com.verto.ui
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.verto.data.IdGenerator
 import com.verto.data.db.inMemoryVertoDatabase
+import com.verto.data.repository.GenerationGate
 import com.verto.data.repository.InboxRepository
+import com.verto.data.repository.SeriesRepository
 import com.verto.data.repository.TaskRepository
 import com.verto.data.settings.InMemorySettingsStore
 import com.verto.data.settings.SettingsRepository
@@ -14,6 +18,7 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -50,6 +55,7 @@ class UiTestGraph(start: Instant = uiAt(15, 10)) {
     val store = LocalStore(db)
     val inbox = InboxRepository(store, clock, ids)
     val tasks = TaskRepository(store, clock, ids)
+    val series = SeriesRepository(store, clock, ids, GenerationGate { true })
 
     /** Moves both the repositories' clock and the screen's ticker. */
     fun advanceTo(instant: Instant) {
@@ -60,6 +66,10 @@ class UiTestGraph(start: Instant = uiAt(15, 10)) {
 
 abstract class ViewModelTest {
     protected val graph = UiTestGraph()
+    private val created = mutableListOf<ViewModel>()
+
+    /** Background collectors (series generation) must stop before the DB closes, or they race it. */
+    protected fun <T : ViewModel> track(viewModel: T): T = viewModel.also { created += it }
 
     @BeforeTest
     fun setMain() {
@@ -68,6 +78,7 @@ abstract class ViewModelTest {
 
     @AfterTest
     fun tearDown() {
+        created.forEach { it.viewModelScope.cancel() }
         Dispatchers.resetMain()
         graph.db.close()
     }

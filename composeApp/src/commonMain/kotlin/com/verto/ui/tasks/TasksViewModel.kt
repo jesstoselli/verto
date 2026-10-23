@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.verto.data.ZoneProvider
+import com.verto.data.repository.SeriesRepository
 import com.verto.data.repository.TaskRepository
 import com.verto.domain.SettingsSource
 import com.verto.domain.rules.LogicalDay
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -37,6 +39,7 @@ private data class DayClock(val now: Instant, val zone: TimeZone, val dayStartsA
 
 class TasksViewModel(
     private val tasks: TaskRepository,
+    private val series: SeriesRepository,
     ticker: Ticker,
     zones: ZoneProvider,
     settings: SettingsSource,
@@ -55,6 +58,21 @@ class TasksViewModel(
     private val clock = combine(ticker.ticks(), resumes) { now, _ ->
         DayClock(now, zones.current(), settings.current().dayStartsAt)
     }.distinctUntilChangedBy { Triple(it.today, it.zone, it.dayStartsAt) }
+
+    init {
+        // Every tick, not only on a day turn: the gate may open mid-day (first sync), and generation is
+        // idempotent, so a minute of latency is the whole cost. Kept off `state` so list rebuilds stay per-day.
+        val activeSeries = tasks.observeTasks()
+            .map { rows -> rows.filter { it.isSeries }.map { it.id }.toSet() }
+            .distinctUntilChanged()
+        viewModelScope.launch {
+            combine(ticker.ticks(), resumes, activeSeries) { now, _, _ -> now }
+                .collect {
+                    val day = DayClock(it, zones.current(), settings.current().dayStartsAt)
+                    series.ensureOccurrences(day.today)
+                }
+        }
+    }
 
     val state: StateFlow<TasksUiState> = combine(
         tasks.observeTasks(),

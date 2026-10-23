@@ -9,6 +9,8 @@ import com.verto.ui.ViewModelTest
 import com.verto.ui.uiAt
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import com.verto.data.db.TaskEntity
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,7 +19,7 @@ import kotlin.test.assertTrue
 class TasksViewModelTest : ViewModelTest() {
 
     private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) =
-        TasksViewModel(graph.tasks, graph.ticker, ZoneProvider { TestZone }, graph.settings, saved)
+        track(TasksViewModel(graph.tasks, graph.series, graph.ticker, ZoneProvider { TestZone }, graph.settings, saved))
 
     private fun oct(day: Int) = LocalDate(2026, 10, day)
 
@@ -118,5 +120,62 @@ class TasksViewModelTest : ViewModelTest() {
 
         vm.toggleExpanded("t1")
         vm.state.first { it.expanded.isEmpty() }
+    }
+
+    @Test
+    fun dayTurn_generatesTheNewDay_andHidesTheMissedOne() = runTest {
+        graph.advanceTo(uiAt(22, 10))
+        graph.series.createSeries(
+            TaskDraft(null, "Academia"),
+            setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY),
+            start = oct(22),
+            today = oct(22),
+        )
+        val vm = viewModel()
+        vm.state.first { state -> state.list?.days?.any { it.date == oct(22) && it.items.size == 1 } == true }
+
+        graph.advanceTo(uiAt(23, 4, 30))
+
+        val list = vm.state.first { state ->
+            state.list?.days?.any { day -> day.items.any { it.task.dueDate == oct(29) } } == true
+        }.list!!
+        assertTrue(list.days.none { it.date == oct(22) })
+        assertEquals(0, list.overdueCount)
+        val next = list.days.flatMap { it.items }.single { it.task.dueDate == oct(27) }
+        assertEquals(oct(22), next.missed)
+    }
+
+    @Test
+    fun pulledSeries_generatesItsOccurrences() = runTest {
+        graph.advanceTo(uiAt(22, 10))
+        val vm = viewModel()
+        vm.state.first { it.list != null }
+
+        // A series arriving by pull is just a row written to the store.
+        graph.store.write {
+            put(
+                TaskEntity(
+                    id = "pulled-series",
+                    title = "Academia",
+                    notes = null,
+                    dueDate = null,
+                    dueKind = null,
+                    pinnedToToday = false,
+                    doneAt = null,
+                    updatedAt = 1L,
+                    deletedAt = null,
+                    repeatDays = "2,4",
+                    seriesStart = "2026-10-22",
+                ),
+            )
+        }
+
+        val list = vm.state.first { state ->
+            state.list?.days?.flatMap { it.items }?.count { it.task.seriesId == "pulled-series" } == 2
+        }.list!!
+        assertEquals(
+            listOf(oct(22), oct(27)),
+            list.days.flatMap { it.items }.mapNotNull { it.task.dueDate },
+        )
     }
 }
