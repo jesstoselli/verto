@@ -27,6 +27,7 @@ fun SettingsScreen(onOpenAccount: () -> Unit, onClose: () -> Unit, viewModel: Se
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     EditorScaffold(title = "Ajustes", onBack = onClose) {
+        CategoriesSection()
         EditorSection("Virada do dia", hint = "Antes desse horário ainda conta como ontem.") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 (0..6).forEach { hour ->
