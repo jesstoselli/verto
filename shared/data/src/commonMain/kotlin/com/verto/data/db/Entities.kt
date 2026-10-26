@@ -40,7 +40,7 @@ data class TaskEntity(
 )
 
 // routineId, plan and energy are legacy columns: new writes leave them null / "low", but the table keeps them.
-@Entity(tableName = "steps", indices = [Index("taskId"), Index("routineId")])
+@Entity(tableName = "steps", indices = [Index("taskId")])
 data class StepEntity(
     @PrimaryKey val id: String,
     val taskId: String?,

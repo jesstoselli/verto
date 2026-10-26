@@ -320,6 +320,18 @@ class SeriesRepositoryTest {
     }
 
     @Test
+    fun removedByEdit_forgetsDaysThatHavePassed() = runTest {
+        val sid = series.createSeries(gym("alongar"), tueThu, start = today, today = today)
+        val thursday = occurrenceId(sid, oct(29))
+        series.saveSeries(occurrenceId(sid, oct(27)), TaskDraft(null, "Academia", steps = listOf(StepDraft(null, "alongar"))), setOf(DayOfWeek.TUESDAY), today)
+        assertEquals(setOf(thursday), graph.store.write { removedByEdit() })
+
+        series.ensureOccurrences(oct(30))
+
+        assertEquals(emptySet(), graph.store.write { removedByEdit() })
+    }
+
+    @Test
     fun soEsseDia_staysDeleted_afterWeekdayEdits() = runTest {
         val sid = series.createSeries(gym("alongar"), tueThu, start = today, today = today)
         val tuesday = occurrenceId(sid, oct(27))

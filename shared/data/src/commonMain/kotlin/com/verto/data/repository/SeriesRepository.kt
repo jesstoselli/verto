@@ -239,6 +239,12 @@ class SeriesRepository(
         val nowMs = clock.now().toEpochMilliseconds()
         store.write {
             keepGenerated { it.isOpenOccurrence(today) }
+            // Reviving only matters inside the window, so a day that has passed no longer needs remembering.
+            val removed = removedByEdit()
+            val stillAhead = removed.filterTo(mutableSetOf()) { id ->
+                taskDao.get(id)?.dueDate?.let { LocalDate.parse(it) >= today } == true
+            }
+            if (stillAhead != removed) setRemovedByEdit(stillAhead)
             for (series in taskDao.active().filter { it.isActiveSeries }) {
                 val repeat = series.toDomain().repeat ?: continue
                 val template = stepDao.forTask(series.id)

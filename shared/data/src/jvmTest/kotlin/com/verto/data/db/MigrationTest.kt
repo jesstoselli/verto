@@ -137,6 +137,30 @@ class MigrationTest {
     }
 
     @Test
+    fun version7Database_dropsTheRoutineStepIndex_keepsTheRows() = runTest {
+        val file = File.createTempFile("verto-v7", ".db").apply { delete() }
+        try {
+            createDatabase(file, 7)
+
+            val db = vertoDatabase(file)
+            try {
+                assertEquals("Fazer IR", db.taskDao().get("t1")?.title)
+                val indexes = db.useReaderConnection { connection ->
+                    connection.usePrepared("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'steps'") { statement ->
+                        buildList { while (statement.step()) add(statement.getText(0)) }
+                    }
+                }
+                assertTrue(indexes.none { "routineId" in it }, "indexes: $indexes")
+                assertTrue(indexes.any { "taskId" in it }, "indexes: $indexes")
+            } finally {
+                db.close()
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun version6Database_gainsRemindersNull() = runTest {
         val file = File.createTempFile("verto-v6", ".db").apply { delete() }
         try {
