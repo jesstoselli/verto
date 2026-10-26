@@ -37,6 +37,7 @@ class TaskRepository(
             dueDate = row.dueDate?.let { LocalDate.parse(it) },
             urgent = row.urgent,
             reminders = WireLists.columnToReminders(row.reminders),
+            categoryId = row.categoryId,
             steps = stepDao.forTask(id).map { StepDraft(it.id, it.title) },
             done = row.doneAt != null,
             seriesId = row.seriesId,

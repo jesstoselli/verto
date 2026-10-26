@@ -1,6 +1,7 @@
 package com.verto.data.sync
 
 import com.verto.data.WireLists
+import com.verto.data.db.CategoryEntity
 import com.verto.data.db.InboxItemEntity
 import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
@@ -29,13 +30,16 @@ internal object RemoteDecoder {
         if (entityType in removedTypes) return Decoded.Ignored
         return try {
             when (entityType) {
+                "category" -> SyncJson.decodeFromString(CategoryPayload.serializer(), payload).run {
+                    Decoded.Row(CategoryEntity(id, name, color, updatedAt.msOr(receivedAt), deletedAt))
+                }
                 "inbox_item" -> SyncJson.decodeFromString(InboxPayload.serializer(), payload).run {
                     Decoded.Row(InboxItemEntity(id, text, createdAt.ms(), source, state, updatedAt.msOr(receivedAt), deletedAt))
                 }
                 "task" -> SyncJson.decodeFromString(TaskPayload.serializer(), payload).run {
                     // A pin meant "I'll do it today", which outweighs any date; the pin itself is gone.
                     Decoded.Row(
-                        TaskEntity(id, title, notes, if (pinnedToToday) today.toString() else dueDate, dueKind, false, doneAt?.ms(), updatedAt.msOr(receivedAt), deletedAt, urgent, position ?: Int.MAX_VALUE, repeatDays?.let(WireLists::dayNumbersToColumn), seriesStart, seriesEnd, seriesId, WireLists.reminderWiresToColumn(reminders)),
+                        TaskEntity(id, title, notes, if (pinnedToToday) today.toString() else dueDate, dueKind, false, doneAt?.ms(), updatedAt.msOr(receivedAt), deletedAt, urgent, position ?: Int.MAX_VALUE, repeatDays?.let(WireLists::dayNumbersToColumn), seriesStart, seriesEnd, seriesId, WireLists.reminderWiresToColumn(reminders), categoryId),
                     )
                 }
                 "step" -> SyncJson.decodeFromString(StepPayload.serializer(), payload).run {

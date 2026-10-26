@@ -1,9 +1,12 @@
 package com.verto.data
 
+import com.verto.data.db.CategoryEntity
 import com.verto.data.db.InboxItemEntity
 import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
 import com.verto.data.sync.toEnum
+import com.verto.domain.model.Category
+import com.verto.domain.model.CategoryColor
 import com.verto.domain.model.InboxItem
 import com.verto.domain.model.Step
 import com.verto.domain.model.Task
@@ -33,6 +36,7 @@ internal fun TaskEntity.toDomain() = Task(
         )
     },
     reminders = WireLists.columnToReminders(reminders),
+    categoryId = categoryId,
 )
 
 /** A write through the app means she picked the date herself, so the legacy pin is cleared. */
@@ -53,7 +57,10 @@ internal fun Task.toEntity(updatedAt: Long, deletedAt: Long? = null) = TaskEntit
     seriesEnd = repeat?.end?.toString(),
     seriesId = seriesId,
     reminders = WireLists.remindersToColumn(reminders),
+    categoryId = categoryId,
 )
 
 // Steps without a task were routine steps; the migration and the decoder keep them out of the table.
 internal fun StepEntity.toDomain() = Step(id, checkNotNull(taskId), order, title, doneAt?.toInstant())
+
+internal fun CategoryEntity.toDomain() = Category(id, name, CategoryColor.fromWire(color))

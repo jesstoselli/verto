@@ -13,6 +13,7 @@ data class TaskDraft(
     val dueDate: LocalDate? = null,
     val urgent: Boolean = false,
     val reminders: Set<ReminderPeriod> = emptySet(),
+    val categoryId: String? = null,
     val steps: List<StepDraft> = emptyList(),
     /** Read-only on load; finishing a task goes through [TaskRepository.setDone]. */
     val done: Boolean = false,

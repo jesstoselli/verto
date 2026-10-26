@@ -91,6 +91,7 @@ class SeriesRepository(
                 urgent = draft.urgent,
                 repeatDays = WireLists.daysToColumn(days),
                 reminders = WireLists.remindersToColumn(draft.reminders),
+                categoryId = draft.categoryId,
                 seriesStart = start.toString(),
             ),
         )
@@ -140,7 +141,7 @@ class SeriesRepository(
             val seriesId = taskDao.get(occurrenceId)?.seriesId ?: draft.seriesId ?: return@write
             val series = taskDao.get(seriesId) ?: return@write
             val oldDays = series.toDomain().repeat?.days.orEmpty()
-            put(series.copy(title = title, notes = notes, urgent = draft.urgent, repeatDays = WireLists.daysToColumn(days), reminders = reminders, updatedAt = nowMs))
+            put(series.copy(title = title, notes = notes, urgent = draft.urgent, repeatDays = WireLists.daysToColumn(days), reminders = reminders, categoryId = draft.categoryId, updatedAt = nowMs))
             mergeSteps(seriesId, titles, nowMs)
             for (occurrence in pendingFrom(seriesId, today)) {
                 if (LocalDate.parse(occurrence.dueDate!!).dayOfWeek !in days) {
@@ -149,12 +150,12 @@ class SeriesRepository(
                     continue
                 }
                 val steps = mergeSteps(occurrence.id, titles, nowMs)
-                val updated = occurrence.copy(title = title, notes = notes, urgent = draft.urgent, reminders = reminders, updatedAt = nowMs)
+                val updated = occurrence.copy(title = title, notes = notes, urgent = draft.urgent, reminders = reminders, categoryId = draft.categoryId, updatedAt = nowMs)
                 // A removed step can leave only checked ones, which finishes the day like any task.
                 val doneAt = TaskRules.doneAtAfterStepChange(updated.toDomain(), steps.map { it.toDomain() }, now)
                 put(updated.copy(doneAt = doneAt?.toEpochMilliseconds()))
             }
-            revive(seriesId, days - oldDays, title, notes, draft.urgent, reminders, titles, today, nowMs)
+            revive(seriesId, days - oldDays, title, notes, draft.urgent, reminders, draft.categoryId, titles, today, nowMs)
         }
         ensureOccurrences(today)
     }
@@ -170,6 +171,7 @@ class SeriesRepository(
         notes: String?,
         urgent: Boolean,
         reminders: String?,
+        categoryId: String?,
         titles: List<String>,
         today: LocalDate,
         nowMs: Long,
@@ -193,6 +195,7 @@ class SeriesRepository(
                     notes = notes,
                     urgent = urgent,
                     reminders = reminders,
+                    categoryId = categoryId,
                     doneAt = null,
                     deletedAt = null,
                     updatedAt = nowMs,
@@ -277,6 +280,7 @@ class SeriesRepository(
                 position = nextPositionOn(taskDao, date.toString(), id, nowMs),
                 seriesId = series.id,
                 reminders = series.reminders,
+                categoryId = series.categoryId,
             ),
             steps,
         )

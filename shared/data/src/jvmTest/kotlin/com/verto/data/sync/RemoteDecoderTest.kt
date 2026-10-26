@@ -1,6 +1,7 @@
 package com.verto.data.sync
 
 import com.verto.data.Today
+import com.verto.data.db.CategoryEntity
 import com.verto.data.db.InboxItemEntity
 import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
@@ -25,6 +26,15 @@ class RemoteDecoderTest {
         assertEquals(inbox, roundTrip("inbox_item", "i", SyncJson.encodeToString(inbox.toPayload()), null))
         assertEquals(task, roundTrip("task", "t", SyncJson.encodeToString(task.toPayload()), null))
         assertEquals(taskStep, roundTrip("step", "s1", SyncJson.encodeToString(taskStep.toPayload()), null))
+    }
+
+    @Test
+    fun categories_andTheTaskLinkToThem_surviveTheTrip() {
+        val category = CategoryEntity("c", "Trabalho", "violet", 2_000, null)
+        val task = TaskEntity("t", "Relatório", null, "2026-10-20", null, false, null, 4_000, null, categoryId = "c")
+
+        assertEquals(category, roundTrip("category", "c", SyncJson.encodeToString(category.toPayload()), null))
+        assertEquals(task, roundTrip("task", "t", SyncJson.encodeToString(task.toPayload()), null))
     }
 
     @Test

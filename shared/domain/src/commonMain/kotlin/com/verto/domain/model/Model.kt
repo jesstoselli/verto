@@ -31,6 +31,8 @@ data class Task(
     /** Set on the series record itself, which is a template and never shows up as a task. */
     val repeat: Repeat? = null,
     val reminders: Set<ReminderPeriod> = emptySet(),
+    /** Null, or an id whose category was deleted, both show as uncategorised. */
+    val categoryId: String? = null,
 ) {
     val isSeries: Boolean get() = repeat != null
 }
@@ -56,3 +58,21 @@ data class Step(
     val title: String,
     val doneAt: Instant?,
 )
+
+/** The betta palette the app already uses; coral stays out, since it means urgent and overdue. */
+enum class CategoryColor(val wire: String) {
+    Lagoon("lagoon"),
+    Violet("violet"),
+    Orchid("orchid"),
+    Blush("blush"),
+    Periwinkle("periwinkle"),
+    Blue("blue"),
+    ;
+
+    companion object {
+        // An unknown wire value (a newer client's colour) falls back instead of failing the read.
+        fun fromWire(wire: String): CategoryColor = entries.firstOrNull { it.wire == wire } ?: Lagoon
+    }
+}
+
+data class Category(val id: String, val name: String, val color: CategoryColor)

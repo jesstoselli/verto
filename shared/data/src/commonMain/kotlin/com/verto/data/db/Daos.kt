@@ -96,3 +96,15 @@ interface SyncStateDao {
 
 /** Where a tombstoned occurrence sat: enough for the missed trace, which must not skip over it. */
 data class DeletedOccurrence(val seriesId: String, val dueDate: String)
+
+@Dao
+interface CategoryDao {
+    @Query("SELECT * FROM categories WHERE deletedAt IS NULL ORDER BY name COLLATE NOCASE")
+    fun observeActive(): Flow<List<CategoryEntity>>
+
+    @Query("SELECT * FROM categories WHERE id = :id")
+    suspend fun get(id: String): CategoryEntity?
+
+    @Upsert
+    suspend fun upsert(entity: CategoryEntity)
+}

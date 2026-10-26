@@ -1,6 +1,7 @@
 package com.verto.data.sync
 
 import com.verto.data.WireLists
+import com.verto.data.db.CategoryEntity
 import com.verto.data.db.InboxItemEntity
 import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
@@ -45,6 +46,7 @@ internal data class TaskPayload(
     val seriesEnd: String? = null,
     val seriesId: String? = null,
     val reminders: List<String>? = null,
+    val categoryId: String? = null,
 )
 
 @Serializable
@@ -68,9 +70,19 @@ internal fun TaskEntity.toPayload() = TaskPayload(
     repeatDays = repeatDays?.let(WireLists::columnToDayNumbers),
     seriesStart, seriesEnd, seriesId,
     reminders = WireLists.columnToReminderWires(reminders).ifEmpty { null },
+    categoryId = categoryId,
 )
 
 internal fun StepEntity.toPayload() =
     StepPayload(taskId, routineId = null, plan = null, order, title, energy = LOW_ENERGY, doneAt?.iso(), updatedAt.iso())
 
 internal const val LOW_ENERGY = "low"
+
+@Serializable
+internal data class CategoryPayload(
+    val name: String,
+    val color: String,
+    val updatedAt: String? = null,
+)
+
+internal fun CategoryEntity.toPayload() = CategoryPayload(name, color, updatedAt.iso())

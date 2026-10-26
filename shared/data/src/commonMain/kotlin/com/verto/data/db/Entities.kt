@@ -37,6 +37,7 @@ data class TaskEntity(
     @ColumnInfo(defaultValue = "NULL") val seriesId: String? = null,
     // Wire values like "morning,evening"; null or "" means none.
     @ColumnInfo(defaultValue = "NULL") val reminders: String? = null,
+    @ColumnInfo(defaultValue = "NULL") val categoryId: String? = null,
 )
 
 // routineId, plan and energy are legacy columns: new writes leave them null / "low", but the table keeps them.
@@ -71,4 +72,13 @@ data class OutboxEntity(
 data class SyncStateEntity(
     @PrimaryKey val name: String,
     val value: String,
+)
+
+@Entity(tableName = "categories")
+data class CategoryEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val color: String,
+    val updatedAt: Long,
+    val deletedAt: Long?,
 )

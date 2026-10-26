@@ -282,4 +282,15 @@ class TaskRepositoryTest {
         assertEquals(emptySet(), tasks.draftFor(id)!!.reminders)
         assertNull(graph.db.taskDao().get(id)!!.reminders)
     }
+
+    @Test
+    fun category_isSavedAndLoaded() = runTest {
+        val id = tasks.save(TaskDraft(null, "Relatório", dueDate = kotlinx.datetime.LocalDate(2026, 10, 20), categoryId = "work"))
+
+        assertEquals("work", tasks.draftFor(id)!!.categoryId)
+        assertEquals("work", tasks.observeTasks().first().single().categoryId)
+
+        tasks.save(tasks.draftFor(id)!!.copy(categoryId = null))
+        assertEquals(null, tasks.draftFor(id)!!.categoryId)
+    }
 }

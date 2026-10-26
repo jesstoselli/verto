@@ -476,4 +476,16 @@ class SeriesRepositoryTest {
 
         assertEquals(listOf("evening", "evening"), ids.map { taskDao.get(it)!!.reminders })
     }
+
+    @Test
+    fun occurrencesAndCopies_carryTheCategory() = runTest {
+        val sid = series.createSeries(gym().copy(categoryId = "health"), tueThu, start = today, today = today)
+        assertEquals(listOf("health", "health"), liveOccurrences(sid).map { it.categoryId })
+
+        series.saveSeries(occurrenceId(sid, oct(27)), gym().copy(categoryId = "work"), tueThu, today)
+        assertEquals(listOf("work", "work"), liveOccurrences(sid).map { it.categoryId })
+
+        val copies = series.saveCopies(TaskDraft(null, "Feira", categoryId = "home"), setOf(oct(24), oct(31)))
+        assertEquals(listOf("home", "home"), copies.map { taskDao.get(it)!!.categoryId })
+    }
 }

@@ -2,6 +2,7 @@ package com.verto.data.sync
 
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
+import com.verto.data.db.CategoryEntity
 import com.verto.data.db.InboxItemEntity
 import com.verto.data.db.OutboxEntity
 import com.verto.data.db.StepEntity
@@ -92,6 +93,7 @@ class LocalStore(internal val db: VertoDatabase) {
     private suspend fun upsertQuietly(row: Any) {
         when (row) {
             is InboxItemEntity -> db.inboxDao().upsert(row)
+            is CategoryEntity -> db.categoryDao().upsert(row)
             is TaskEntity -> db.taskDao().upsert(row)
             is StepEntity -> db.stepDao().upsert(row)
             else -> Unit
@@ -105,6 +107,7 @@ class LocalStore(internal val db: VertoDatabase) {
 
     private suspend fun markDeleted(entityType: String, id: String, deletedAt: Long) {
         when (entityType) {
+            "category" -> db.categoryDao().get(id)?.let { db.categoryDao().upsert(it.copy(deletedAt = deletedAt, updatedAt = deletedAt)) }
             "inbox_item" -> db.inboxDao().get(id)?.let { db.inboxDao().upsert(it.copy(deletedAt = deletedAt, updatedAt = deletedAt)) }
             "task" -> db.taskDao().get(id)?.let { db.taskDao().upsert(it.copy(deletedAt = deletedAt, updatedAt = deletedAt)) }
             "step" -> db.stepDao().get(id)?.let { db.stepDao().upsert(it.copy(deletedAt = deletedAt, updatedAt = deletedAt)) }
@@ -138,6 +141,11 @@ private suspend fun forgetGenerated(db: VertoDatabase, taskId: String): Boolean 
 }
 
 class WriteScope internal constructor(private val db: VertoDatabase) {
+
+    suspend fun put(entity: CategoryEntity) {
+        db.categoryDao().upsert(entity)
+        enqueue("category", entity.id, SyncJson.encodeToString(entity.toPayload()), entity.deletedAt, entity.updatedAt)
+    }
 
     suspend fun put(entity: InboxItemEntity) {
         db.inboxDao().upsert(entity)

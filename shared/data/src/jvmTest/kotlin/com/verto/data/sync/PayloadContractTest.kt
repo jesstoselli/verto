@@ -1,5 +1,6 @@
 package com.verto.data.sync
 
+import com.verto.data.db.CategoryEntity
 import com.verto.data.db.InboxItemEntity
 import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
@@ -23,6 +24,7 @@ class PayloadContractTest {
         "inbox_item" to listOf("text", "createdAt", "source", "state"),
         "task" to listOf("title", "pinnedToToday"),
         "step" to listOf("order", "title", "energy"),
+        "category" to listOf("name", "color"),
     )
 
     private val db = inMemoryVertoDatabase()
@@ -36,6 +38,7 @@ class PayloadContractTest {
         // Legacy columns set on purpose: none of them may leak into what goes out.
         put(TaskEntity("t", "IR", null, "2026-10-20", "hard", true, null, 1_000, null))
         put(StepEntity("s", "t", "r", "c", 0, "abrir site", "hyperfocus", null, 1_000, null))
+        put(CategoryEntity("c", "Trabalho", "lagoon", 1_000, null))
     }
 
     @Test
@@ -115,5 +118,11 @@ class PayloadContractTest {
 
         val row = (decoded as Decoded.Row).entity as TaskEntity
         assertEquals(emptySet(), row.toDomain().reminders)
+    }
+
+    @Test
+    fun taskPayload_carriesItsCategory() {
+        val json = Json.parseToJsonElement(SyncJson.encodeToString(TaskEntity("t", "IR", null, null, null, false, null, 1_000, null, categoryId = "c").toPayload())).jsonObject
+        assertEquals("c", json["categoryId"]?.jsonPrimitive?.content)
     }
 }

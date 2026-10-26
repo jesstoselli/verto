@@ -5,6 +5,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import com.verto.data.sync.LocalStore
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -128,6 +129,27 @@ class MigrationTest {
                     }
                 }
                 assertTrue(indexes.any { "seriesId" in it }, "indexes: $indexes")
+            } finally {
+                db.close()
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun version8Database_gainsCategories_tasksStayUncategorised() = runTest {
+        val file = File.createTempFile("verto-v8", ".db").apply { delete() }
+        try {
+            createDatabase(file, 8)
+
+            val db = vertoDatabase(file)
+            try {
+                val task = db.taskDao().get("t1")
+                assertEquals("Fazer IR", task?.title)
+                assertNull(task?.categoryId)
+                assertEquals(emptyList(), db.categoryDao().observeActive().first())
+                assertEquals(listOf("t1"), db.outboxDao().all().map { it.entityId })
             } finally {
                 db.close()
             }

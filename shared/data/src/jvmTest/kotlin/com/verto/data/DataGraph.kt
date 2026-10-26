@@ -39,6 +39,7 @@ class DataGraph(start: Instant = localAt(15, 10)) {
     val store = LocalStore(db)
     val inbox = InboxRepository(store, clock, ids)
     val tasks = TaskRepository(store, clock, ids)
+    val categories = com.verto.data.repository.CategoryRepository(store, clock, ids)
     var generationOpen = true
     val series = SeriesRepository(store, clock, ids, GenerationGate { generationOpen })
 }
