@@ -57,8 +57,9 @@ object ReminderRules {
         return slots.sortedBy { it.at }
     }
 
-    /** Fire-time re-check: is this slot still owed? */
+    /** Fire-time re-check: is this slot still owed? Only today's slots are: a late delivery past midnight stays silent. */
     fun stillDue(task: Task?, date: LocalDate, period: ReminderPeriod, today: LocalDate): Boolean {
+        if (date != today) return false
         if (task == null || task.doneAt != null || task.isSeries) return false
         if (period !in task.reminders) return false
         val due = task.dueDate ?: return false

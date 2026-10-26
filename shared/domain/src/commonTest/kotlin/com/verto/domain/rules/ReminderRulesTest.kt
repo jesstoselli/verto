@@ -106,6 +106,15 @@ class ReminderRulesTest {
         assertFalse(ReminderRules.stillDue(t(due = yesterday, urgent = true, seriesId = "s"), today, Morning, today))
     }
 
+    // A late delivery after midnight must not notify about the day that already ended.
+    @Test
+    fun stillDue_rejectsYesterdaysSlot() {
+        assertFalse(ReminderRules.stillDue(t(due = yesterday), yesterday, Morning, today))
+        assertFalse(ReminderRules.stillDue(t(due = yesterday, urgent = true), yesterday, Morning, today))
+        assertFalse(ReminderRules.stillDue(t(due = today), yesterday, Morning, today))
+        assertTrue(ReminderRules.stillDue(t(due = today), today, Morning, today))
+    }
+
     @Test
     fun noPeriods_noSlots() = assertTrue(slots(t(periods = emptySet(), urgent = true), at(15, 7)).isEmpty())
 }
