@@ -56,14 +56,14 @@ fun VertoNavHost() {
             if (showTabs) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp) {
                     Row(
-                        Modifier.fillMaxWidth().navigationBarsPadding().height(68.dp).selectableGroup(),
+                        Modifier.fillMaxWidth().navigationBarsPadding().height(60.dp).selectableGroup(),
                     ) {
                         PrimaryTab.entries.forEach { tab ->
                             val selected = destination?.hasRoute(tab.routeClass) == true
                             Column(
                                 Modifier
                                     .weight(1f)
-                                    .height(68.dp)
+                                    .height(60.dp)
                                     .selectable(
                                         selected = selected,
                                         role = Role.Tab,
@@ -77,13 +77,13 @@ fun VertoNavHost() {
                                     ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Spacer(Modifier.height(14.dp))
+                                Spacer(Modifier.height(9.dp))
                                 Text(
                                     tab.label,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                Spacer(Modifier.height(9.dp))
+                                Spacer(Modifier.height(6.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(
                                         Modifier.width(24.dp).height(2.dp).background(

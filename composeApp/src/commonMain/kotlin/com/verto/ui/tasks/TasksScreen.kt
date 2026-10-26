@@ -3,11 +3,9 @@ package com.verto.ui.tasks
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +18,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
@@ -49,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -202,50 +198,57 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Column(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 12.dp, bottom = 6.dp),
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 12.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Tarefas", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
-                    if (state.tab == TasksTab.Days && topDate != null && today != null && topDate != today) {
-                        Text(
-                            "Hoje",
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) { scope.launch { scrollDaysToToday(animated = true) } }
-                                .padding(horizontal = 12.dp, vertical = 14.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Ajustes")
-                    }
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TabButton(
-                        label = "Planos",
-                        selected = state.tab == TasksTab.Days,
-                        badge = list?.overdueCount ?: 0,
-                        onClick = { viewModel.selectTab(TasksTab.Days) },
-                        onBadgeClick = {
-                            viewModel.selectTab(TasksTab.Days)
-                            scope.launch { daysState.animateScrollToItem(0) }
-                        },
+                val plansSelected = state.tab == TasksTab.Days
+                Text(
+                    if (plansSelected) "Planos" else "Sem pressa",
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                val count = if (plansSelected) list?.overdueCount ?: 0 else list?.somedayPending ?: 0
+                if (count > 0) {
+                    HeaderCountBadge(
+                        count = count,
+                        alert = plansSelected,
+                        onClick = if (plansSelected) {
+                            {
+                                viewModel.selectTab(TasksTab.Days)
+                                scope.launch { daysState.animateScrollToItem(0) }
+                            }
+                        } else null,
                     )
-                    TabButton(
-                        label = "Sem pressa",
-                        selected = state.tab == TasksTab.Someday,
-                        badge = list?.somedayPending ?: 0,
-                        badgeTone = BadgeTone.Neutral,
-                        onClick = { viewModel.selectTab(TasksTab.Someday) },
-                        onBadgeClick = {},
+                }
+                Spacer(Modifier.weight(1f))
+                if (plansSelected && topDate != null && today != null && topDate != today) {
+                    Text(
+                        "Hoje",
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.Button) { scope.launch { scrollDaysToToday(animated = true) } }
+                            .padding(horizontal = 8.dp, vertical = 14.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+                Text(
+                    if (plansSelected) "Sem pressa" else "Ver planos",
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable(role = Role.Button) {
+                            viewModel.selectTab(if (plansSelected) TasksTab.Someday else TasksTab.Days)
+                        }
+                        .padding(horizontal = 8.dp, vertical = 14.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                IconButton(onClick = onOpenSettings) {
+                    Icon(
+                        Icons.Filled.Settings,
+                        contentDescription = "Ajustes",
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                     )
                 }
             }
@@ -363,66 +366,32 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
     }
 }
 
-private enum class BadgeTone { Alert, Neutral }
-
 @Composable
-private fun TabButton(
-    label: String,
-    selected: Boolean,
-    badge: Int,
-    onClick: () -> Unit,
-    onBadgeClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    badgeTone: BadgeTone = BadgeTone.Alert,
+private fun HeaderCountBadge(
+    count: Int,
+    alert: Boolean,
+    onClick: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = modifier
-            .width(IntrinsicSize.Max)
-            .defaultMinSize(minHeight = 48.dp)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
-        verticalArrangement = Arrangement.Bottom,
-    ) {
-        Row(
-            Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            Text(
-                label,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (selected) colors.onSurface else colors.onSurfaceVariant,
-                maxLines = 1,
+    val coral = coralColors().coral
+    Box(
+        Modifier
+            .padding(start = 8.dp)
+            .defaultMinSize(minWidth = 24.dp, minHeight = 24.dp)
+            .background(if (alert) coral.copy(alpha = 0.18f) else colors.surfaceVariant, MaterialTheme.shapes.extraSmall)
+            .then(
+                if (onClick != null) Modifier.clickable(onClickLabel = "$count atrasadas, ir até elas", onClick = onClick)
+                else Modifier.semantics { contentDescription = "$count sem data" },
             )
-            if (badge > 0) {
-                val alert = badgeTone == BadgeTone.Alert
-                val coral = coralColors().coral
-                val fill = if (alert) coral.copy(alpha = 0.18f) else colors.surfaceVariant
-                val ink = if (alert) coral else colors.onSurfaceVariant
-                // A Box, not padding on the Text: a min size on Text leaves the digit in its top-left corner.
-                Box(
-                    Modifier
-                        .defaultMinSize(minWidth = 24.dp, minHeight = 24.dp)
-                        .background(fill, MaterialTheme.shapes.extraSmall)
-                        .then(
-                            if (alert) Modifier.clickable(onClickLabel = "$badge atrasadas, ir até elas", onClick = onBadgeClick)
-                            // Informational only: the tab itself is the action.
-                            else Modifier.semantics { contentDescription = "$badge sem data" },
-                        )
-                        .padding(horizontal = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "$badge",
-                        color = ink,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(3.dp).background(if (selected) colors.primary else Color.Transparent))
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "$count",
+            color = if (alert) coral else colors.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 

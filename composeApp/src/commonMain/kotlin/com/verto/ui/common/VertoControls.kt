@@ -162,18 +162,22 @@ fun VertoCheck(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: M
             .background(Color.Transparent),
         contentAlignment = Alignment.Center,
     ) {
-        FoldedSurface(
-            modifier = Modifier.size(28.dp),
-            foldColor = if (checked) MaterialTheme.colorScheme.secondary else Color.Transparent,
-            foldSize = if (checked) 6.dp else 0.dp,
-            color = if (checked) MaterialTheme.colorScheme.primary else Color.Transparent,
-            cornerRadius = 3.dp,
-            border = BorderStroke(2.dp, if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .background(
+                    if (checked) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    RoundedCornerShape(3.dp),
+                )
+                .border(
+                    2.dp,
+                    if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    RoundedCornerShape(3.dp),
+                ),
+            contentAlignment = Alignment.Center,
         ) {
             if (checked) {
-                Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(19.dp))
-                }
+                Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(19.dp))
             }
         }
     }
