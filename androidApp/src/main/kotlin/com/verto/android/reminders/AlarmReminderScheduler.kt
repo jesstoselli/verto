@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.util.Log
 import com.verto.data.reminders.NotificationsEnabled
 import com.verto.data.reminders.ReminderActions
@@ -64,17 +63,20 @@ class AlarmReminderScheduler(
     private suspend fun pass() {
         val previous = prefs.getStringSet(SET_KEYS, null).orEmpty()
         val plan = planAlarms(previous, reminders.upcoming(), reminders.recentDue(), notifications.enabled())
-        for (key in plan.cancel) {
-            PendingIntent.getBroadcast(context, key.hashCode(), fireIntent(context, key), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
-                ?.let { alarms.cancel(it); it.cancel() }
-        }
+        plan.cancel.forEach { ReminderIntents.cancelAlarms(context, it) }
         for (slot in plan.arm) {
-            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, slot.at.toEpochMilliseconds(), firePending(slot))
+            val at = slot.at.toEpochMilliseconds()
+            // setAndAllowWhileIdle alone gets a window that grows with the delay, up to an hour late. The
+            // 10-minute window keeps the spec's promise while the phone is awake; it waits out doze, which is
+            // what the allow-while-idle backstop is for. The claim makes sure only one of them notifies.
+            alarms.setWindow(AlarmManager.RTC_WAKEUP, at, WINDOW_MS, firePending(slot, idle = false))
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, firePending(slot, idle = true))
         }
         prefs.edit().putStringSet(SET_KEYS, plan.tracked).apply()
         for (slot in plan.postNow) {
             val notice = actions.onFire(slot.taskId, slot.date, slot.period) ?: continue
             ReminderNotifications.post(context, notice, slot.date, slot.period, slot.key)
+            ReminderIntents.cancelAlarms(context, slot.key)
         }
 
         // A phone left alone never opens the app, so the next day's slots are picked up by this alarm.
@@ -89,8 +91,8 @@ class AlarmReminderScheduler(
         clearFinished()
     }
 
-    private fun firePending(slot: ReminderSlot): PendingIntent {
-        val intent = fireIntent(context, slot.key)
+    private fun firePending(slot: ReminderSlot, idle: Boolean): PendingIntent {
+        val intent = ReminderIntents.fire(context, slot.key, idle)
             .putExtra(ReminderReceiver.EXTRA_TASK, slot.taskId)
             .putExtra(ReminderReceiver.EXTRA_DATE, slot.date.toString())
             .putExtra(ReminderReceiver.EXTRA_PERIOD, slot.period.wire)
@@ -111,12 +113,6 @@ class AlarmReminderScheduler(
         const val PREFS = "verto_reminders"
         const val SET_KEYS = "scheduled_keys"
         const val HORIZON_REQUEST = 0x5645_5254
-
-        // Extras don't count when Android matches PendingIntents, so the key goes in the data too: two keys
-        // whose hashes collide still get two alarms instead of one overwriting the other.
-        fun fireIntent(context: Context, key: String): Intent =
-            Intent(context, ReminderReceiver::class.java)
-                .setAction(ReminderReceiver.ACTION_FIRE)
-                .setData(Uri.fromParts("verto-reminder", key, null))
+        const val WINDOW_MS = 10 * 60 * 1000L
     }
 }

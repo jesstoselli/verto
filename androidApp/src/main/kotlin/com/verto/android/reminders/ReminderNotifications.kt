@@ -43,6 +43,7 @@ object ReminderNotifications {
             id,
             Intent(context, ReminderActionReceiver::class.java)
                 .setAction(ReminderActionReceiver.ACTION_DONE)
+                .setData(ReminderIntents.data(key))
                 .putExtra(ReminderActionReceiver.EXTRA_TASK, notice.taskId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )

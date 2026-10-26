@@ -29,6 +29,7 @@ class ReminderReceiver : BroadcastReceiver(), KoinComponent {
         val date = intent.getStringExtra(EXTRA_DATE)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return
         val period = ReminderPeriod.entries.firstOrNull { it.wire == intent.getStringExtra(EXTRA_PERIOD) } ?: return
         val key = intent.data?.schemeSpecificPart ?: return
+        ReminderIntents.cancelAlarms(context, key)
         val notice = actions.onFire(taskId, date, period) ?: return
         ReminderNotifications.post(context, notice, date, period, key)
     }
