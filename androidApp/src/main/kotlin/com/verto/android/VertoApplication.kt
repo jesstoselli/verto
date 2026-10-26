@@ -11,6 +11,8 @@ import com.verto.data.sync.SyncScheduler
 import com.verto.ui.di.vertoModule
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.runBlocking
+import com.verto.data.reminders.NoReminders
+import com.verto.data.reminders.ReminderScheduler
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
@@ -25,6 +27,7 @@ class VertoApplication : Application() {
                     single { vertoDatabase(androidContext()) }
                     single<TokenStore> { PrefsTokenStore(androidContext()) }
                     single<SettingsStore> { PrefsSettingsStore(androidContext()) }
+                    single<ReminderScheduler> { NoReminders }
                     single { vertoHttpClient(OkHttp.create()) }
                 },
                 vertoModule,

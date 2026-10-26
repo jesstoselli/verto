@@ -9,6 +9,7 @@ import com.verto.data.repository.TaskDraft
 import com.verto.ui.TestZone
 import com.verto.ui.ViewModelTest
 import com.verto.ui.uiAt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -22,14 +23,56 @@ import kotlin.test.assertTrue
 class TasksViewModelTest : ViewModelTest() {
 
     private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) =
-        track(TasksViewModel(graph.tasks, graph.series, graph.ticker, ZoneProvider { TestZone }, graph.settings, saved))
+        track(TasksViewModel(graph.tasks, graph.series, graph.scheduler, graph.ticker, ZoneProvider { TestZone }, graph.settings, saved))
 
     private fun oct(day: Int) = LocalDate(2026, 10, day)
 
     @Test
+    fun taskChange_reschedules() = runTest {
+        val vm = viewModel()
+        backgroundScope.launch { vm.state.collect {} }
+        vm.state.first { it.list != null }
+        awaitReschedules(atLeast = 1)
+        val before = graph.reschedules
+
+        graph.tasks.save(TaskDraft(null, "Comprar ração", dueDate = oct(15)))
+
+        awaitReschedules(atLeast = before + 1)
+    }
+
+    @Test
+    fun resume_reschedules() = runTest {
+        val vm = viewModel()
+        val before = graph.reschedules
+
+        vm.onResume()
+
+        assertEquals(before + 1, graph.reschedules)
+    }
+
+    @Test
+    fun withoutSubscribers_taskChangesDoNotReschedule() = runTest {
+        viewModel()
+        graph.tasks.save(TaskDraft(null, "Comprar ração", dueDate = oct(15)))
+        delay(2_000)
+
+        assertEquals(0, graph.reschedules)
+    }
+
+    // The debounce runs on virtual time while Room answers on a real thread, so both clocks are nudged.
+    private suspend fun awaitReschedules(atLeast: Int) {
+        repeat(500) {
+            if (graph.reschedules >= atLeast) return
+            delay(1_100)
+            Thread.sleep(10)
+        }
+        assertTrue(graph.reschedules >= atLeast, "expected ${graph.reschedules} >= $atLeast")
+    }
+
+    @Test
     fun failingGeneration_keepsTheListAlive() = runTest {
         val broken = SeriesRepository(graph.store, graph.clock, graph.ids, GenerationGate { error("disk full") })
-        val vm = track(TasksViewModel(graph.tasks, broken, graph.ticker, ZoneProvider { TestZone }, graph.settings, SavedStateHandle()))
+        val vm = track(TasksViewModel(graph.tasks, broken, graph.scheduler, graph.ticker, ZoneProvider { TestZone }, graph.settings, SavedStateHandle()))
         vm.state.first { it.list != null }
 
         graph.tasks.save(TaskDraft(null, "Comprar ração", dueDate = oct(15)))

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.verto.data.IdGenerator
 import com.verto.data.db.inMemoryVertoDatabase
+import com.verto.data.reminders.ReminderScheduler
 import com.verto.data.repository.GenerationGate
 import com.verto.data.repository.InboxRepository
 import com.verto.data.repository.SeriesRepository
@@ -57,6 +58,9 @@ class UiTestGraph(start: Instant = uiAt(15, 10)) {
     val store = LocalStore(db)
     val inbox = InboxRepository(store, clock, ids)
     val tasks = TaskRepository(store, clock, ids)
+    /** How many times the reminders were asked to reschedule. */
+    var reschedules = 0
+    val scheduler = ReminderScheduler { reschedules++ }
     /** How many times generation ran, counted at its gate. */
     var generationRuns = 0
     val series = SeriesRepository(store, clock, ids, GenerationGate { generationRuns++; true })

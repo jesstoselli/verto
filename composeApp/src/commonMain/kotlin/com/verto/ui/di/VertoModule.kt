@@ -7,6 +7,7 @@ import com.verto.data.ZoneProvider
 import com.verto.data.remote.AuthSession
 import com.verto.data.remote.TokenStore
 import com.verto.data.remote.VertoApi
+import com.verto.data.reminders.ReminderScheduler
 import com.verto.data.repository.InboxRepository
 import com.verto.data.repository.LegacyTaskMigration
 import com.verto.data.repository.ReminderRepository
@@ -37,7 +38,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
-/** Expects a VertoDatabase, a TokenStore, a SettingsStore and an HttpClient from the platform module (androidApp). */
+/** Expects a VertoDatabase, a TokenStore, a SettingsStore, a ReminderScheduler and an HttpClient from the platform module (androidApp). */
 val vertoModule = module {
     single { SettingsRepository(get()) }
     single<SettingsSource> { get<SettingsRepository>() }
@@ -62,8 +63,12 @@ val vertoModule = module {
         val zones = get<ZoneProvider>()
         val settings = get<SettingsSource>()
         val series = get<SeriesRepository>()
+        val reminders = get<ReminderScheduler>()
         val today = { LogicalDay.of(clock.now(), zones.current(), settings.current().dayStartsAt) }
-        SyncEngine(get(), get(), get(), clock, today = today, afterPull = { series.ensureOccurrences(today()) })
+        SyncEngine(get(), get(), get(), clock, today = today, afterPull = {
+            series.ensureOccurrences(today())
+            reminders.reschedule()
+        })
     }
     // Lives as long as the process: syncing must not stop when a screen goes away.
     single { SyncScheduler.of(get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }

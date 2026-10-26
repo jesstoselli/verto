@@ -65,6 +65,44 @@ fun SettingsScreen(onOpenAccount: () -> Unit, onClose: () -> Unit, viewModel: Se
             }
             state.message?.let { Hint(it) }
         }
+        EditorSection("Lembretes", hint = "Os horários de manhã, tarde e noite em que o Verto te lembra das tarefas.") {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                VertoLineField(
+                    value = state.morning,
+                    onValueChange = viewModel::setMorning,
+                    placeholder = "09:00",
+                    modifier = Modifier.weight(1f),
+                    label = "Manhã",
+                    textStyle = MaterialTheme.typography.fieldText,
+                    singleLine = true,
+                    visualTransformation = ClockMask,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                VertoLineField(
+                    value = state.afternoon,
+                    onValueChange = viewModel::setAfternoon,
+                    placeholder = "14:00",
+                    modifier = Modifier.weight(1f),
+                    label = "Tarde",
+                    textStyle = MaterialTheme.typography.fieldText,
+                    singleLine = true,
+                    visualTransformation = ClockMask,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                VertoLineField(
+                    value = state.evening,
+                    onValueChange = viewModel::setEvening,
+                    placeholder = "19:00",
+                    modifier = Modifier.weight(1f),
+                    label = "Noite",
+                    textStyle = MaterialTheme.typography.fieldText,
+                    singleLine = true,
+                    visualTransformation = ClockMask,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            }
+            state.reminderMessage?.let { Hint(it) }
+        }
         EditorSection("Conta e sync", hint = "Login, sair e quando foi a última sincronização.") {
             VertoSecondaryButton(label = "Abrir Conta e sync", onClick = onOpenAccount)
         }
