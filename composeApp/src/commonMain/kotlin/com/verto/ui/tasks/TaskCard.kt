@@ -201,8 +201,9 @@ private fun ProgressStripe(progress: Float, muted: Boolean, accent: Color) {
         Modifier
             .width(6.dp)
             .fillMaxHeight()
-            // A faint wash of the category colour, so a task with nothing done still shows which one it is.
-            .background(accent.copy(alpha = 0.15f)),
+            // The track carries the category colour, so a task with nothing done still shows which one it is;
+            // it stays well below the full-colour fill so progress still reads.
+            .background(accent.copy(alpha = if (muted) 0.12f else 0.45f)),
     ) {
         if (progress > 0f) {
             Box(
