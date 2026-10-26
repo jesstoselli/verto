@@ -3,6 +3,7 @@ package com.verto.ui.tasks
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.verto.data.DailyUpkeep
 import com.verto.data.ZoneProvider
 import com.verto.data.reminders.ReminderScheduler
 import com.verto.data.repository.TaskRepository
@@ -19,10 +20,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlin.time.Instant
@@ -42,6 +47,7 @@ private data class DayClock(val now: Instant, val zone: TimeZone, val dayStartsA
 class TasksViewModel(
     private val tasks: TaskRepository,
     private val reminders: ReminderScheduler,
+    private val upkeep: DailyUpkeep,
     ticker: Ticker,
     zones: ZoneProvider,
     settings: SettingsSource,
@@ -61,7 +67,8 @@ class TasksViewModel(
         DayClock(now, zones.current(), settings.current().dayStartsAt)
     }.distinctUntilChangedBy { Triple(it.today, it.zone, it.dayStartsAt) }
 
-    // Generation and alarms live in DailyUpkeep: this screen only shows the list.
+    // Alarms and generation live in DailyUpkeep; the screen only asks again when the day turns under it.
+    // A separate branch of the merge, so a slow generation never holds the list back.
     val state: StateFlow<TasksUiState> = listState()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
 
@@ -104,6 +111,8 @@ class TasksViewModel(
 
     fun onResume() {
         resumes.update { it + 1 }
+        // Notification permission may have been granted in the system settings while the app was away.
+        requestReschedule()
     }
 
     // A failing platform scheduler must not take the list down with it.

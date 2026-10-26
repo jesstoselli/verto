@@ -2,6 +2,7 @@ package com.verto.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.verto.data.DailyUpkeep
 import com.verto.data.IdGenerator
 import com.verto.data.db.inMemoryVertoDatabase
 import com.verto.data.reminders.ReminderScheduler
@@ -12,6 +13,7 @@ import com.verto.data.repository.TaskRepository
 import com.verto.data.settings.InMemorySettingsStore
 import com.verto.data.settings.SettingsRepository
 import com.verto.data.sync.LocalStore
+import com.verto.domain.rules.LogicalDay
 import com.verto.ui.common.Ticker
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -66,6 +68,7 @@ class UiTestGraph(start: Instant = uiAt(15, 10)) {
     /** How many times generation ran, counted at its gate. */
     var generationRuns = 0
     val series = SeriesRepository(store, clock, ids, GenerationGate { generationRuns++; true })
+    val upkeep = DailyUpkeep(series, scheduler) { LogicalDay.of(clock.now(), TestZone, settings.current().dayStartsAt) }
 
     /** Moves both the repositories' clock and the screen's ticker. */
     fun advanceTo(instant: Instant) {

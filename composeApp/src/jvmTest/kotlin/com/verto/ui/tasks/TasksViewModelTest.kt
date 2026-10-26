@@ -19,7 +19,7 @@ import kotlin.test.assertTrue
 class TasksViewModelTest : ViewModelTest() {
 
     private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) =
-        track(TasksViewModel(graph.tasks, graph.scheduler, graph.ticker, ZoneProvider { TestZone }, graph.settings, saved))
+        track(TasksViewModel(graph.tasks, graph.scheduler, graph.upkeep, graph.ticker, ZoneProvider { TestZone }, graph.settings, saved))
 
     private fun oct(day: Int) = LocalDate(2026, 10, day)
 
@@ -35,15 +35,23 @@ class TasksViewModelTest : ViewModelTest() {
         assertTrue(graph.tasks.draftFor(id)!!.done)
     }
 
+    @Test
+    fun onResume_reschedules() = runTest {
+        val vm = viewModel()
+        vm.state.first { it.list != null }
+
+        vm.onResume()
+
+        graph.rescheduleCount.first { it == 1 }
+    }
+
     // Generation lives in DailyUpkeep now, so a list nobody opens can't leave series reminders silent.
     @Test
     fun showingTheList_doesNotGenerate() = runTest {
         val vm = viewModel()
         backgroundScope.launch { vm.state.collect { } }
         vm.state.first { it.list != null }
-        vm.onResume()
-        graph.advanceTo(uiAt(16, 10))
-        vm.state.first { it.list?.days?.first()?.date == oct(16) }
+        graph.ticker.now.value = uiAt(15, 11)
         settle()
 
         assertEquals(0, graph.generationRuns)

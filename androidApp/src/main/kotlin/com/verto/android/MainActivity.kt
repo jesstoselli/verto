@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
+import com.verto.data.reminders.ReminderScheduler
 import com.verto.data.sync.SyncScheduler
 import com.verto.ui.App
 import com.verto.ui.tasks.LocalNotificationPermissionRequester
@@ -18,9 +19,12 @@ import org.koin.android.ext.android.inject
 class MainActivity : ComponentActivity() {
 
     private val scheduler: SyncScheduler by inject()
+    private val reminders: ReminderScheduler by inject()
 
     // Registered on the activity, not inside the sheet: the sheet closes on save, before she answers.
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        // Alarms were skipped while notifications were off, and the task was saved before she answered.
+        if (granted) reminders.reschedule()
         // A toast, because the sheet that asked is already gone and the task is saved either way.
         if (!granted && PrefsSettingsStore(this).claimNotificationHint()) {
             Toast.makeText(this, NOTIFICATION_HINT, Toast.LENGTH_LONG).show()
