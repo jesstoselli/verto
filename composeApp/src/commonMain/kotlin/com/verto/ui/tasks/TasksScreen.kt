@@ -242,7 +242,8 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
                     TabButton(
                         label = "Sem pressa",
                         selected = state.tab == TasksTab.Someday,
-                        badge = 0,
+                        badge = list?.somedayPending ?: 0,
+                        badgeTone = BadgeTone.Neutral,
                         onClick = { viewModel.selectTab(TasksTab.Someday) },
                         onBadgeClick = {},
                     )
@@ -362,6 +363,8 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
     }
 }
 
+private enum class BadgeTone { Alert, Neutral }
+
 @Composable
 private fun TabButton(
     label: String,
@@ -370,6 +373,7 @@ private fun TabButton(
     onClick: () -> Unit,
     onBadgeClick: () -> Unit,
     modifier: Modifier = Modifier,
+    badgeTone: BadgeTone = BadgeTone.Alert,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
@@ -392,19 +396,26 @@ private fun TabButton(
                 maxLines = 1,
             )
             if (badge > 0) {
-                val coral = coralColors()
+                val alert = badgeTone == BadgeTone.Alert
+                val coral = coralColors().coral
+                val fill = if (alert) coral.copy(alpha = 0.18f) else colors.surfaceVariant
+                val ink = if (alert) coral else colors.onSurfaceVariant
                 // A Box, not padding on the Text: a min size on Text leaves the digit in its top-left corner.
                 Box(
                     Modifier
                         .defaultMinSize(minWidth = 24.dp, minHeight = 24.dp)
-                        .background(coral.coral.copy(alpha = 0.18f), MaterialTheme.shapes.extraSmall)
-                        .clickable(onClickLabel = "$badge atrasadas, ir até elas", onClick = onBadgeClick)
+                        .background(fill, MaterialTheme.shapes.extraSmall)
+                        .then(
+                            if (alert) Modifier.clickable(onClickLabel = "$badge atrasadas, ir até elas", onClick = onBadgeClick)
+                            // Informational only: the tab itself is the action.
+                            else Modifier.semantics { contentDescription = "$badge sem data" },
+                        )
                         .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         "$badge",
-                        color = coral.coral,
+                        color = ink,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                     )

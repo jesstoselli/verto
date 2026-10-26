@@ -29,7 +29,10 @@ data class TaskList(
     val someday: List<TaskItem>,
     val overdueCount: Int,
     val todayIndex: Int,
-)
+) {
+    /** Finished undated tasks stay visible for a week but are not pending work, so they don't count. */
+    val somedayPending: Int get() = someday.count { it.task.doneAt == null }
+}
 
 object TaskListRules {
     const val WEEK_DAYS = 7

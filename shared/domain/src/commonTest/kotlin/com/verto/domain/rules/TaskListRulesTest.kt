@@ -110,6 +110,20 @@ class TaskListRulesTest {
     }
 
     @Test
+    fun somedayPending_countsOnlyUndone() {
+        val list = build(
+            listOf(
+                task("a", dueDate = null),
+                task("b", dueDate = null),
+                task("done-today", dueDate = null, doneAt = at(15, 9)),
+                task("dated", dueDate = d(16)),
+            ),
+        )
+        assertEquals(3, list.someday.size)
+        assertEquals(2, list.somedayPending)
+    }
+
+    @Test
     fun someday_isSeparate() {
         val list = build(
             listOf(
