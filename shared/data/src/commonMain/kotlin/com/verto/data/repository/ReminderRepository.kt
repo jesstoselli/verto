@@ -16,6 +16,8 @@ import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 
 /** What a reminder notification shows, read from the task at the moment it fires. */
 data class ReminderNotice(
@@ -47,6 +49,20 @@ class ReminderRepository(
         val tasks = taskDao.active().map { it.toDomain() }
         return ReminderRules.upcoming(tasks, settings.current(), clock.now(), zones.current())
             .filter { it.key !in fired }
+    }
+
+    /**
+     * Slots whose time passed within [margin] but that are still owed and not yet fired: an inexact alarm
+     * may land minutes after its time, and a reschedule in between must not drop it.
+     */
+    suspend fun recentDue(margin: Duration = RECENT_MARGIN): List<ReminderSlot> {
+        val now = clock.now()
+        val zone = zones.current()
+        val today = now.toLocalDateTime(zone).date
+        val fired = readFired()
+        val tasks = taskDao.active().map { it.toDomain() }.associateBy { it.id }
+        return ReminderRules.between(tasks.values.toList(), settings.current(), now - margin, now, zone)
+            .filter { it.key !in fired && ReminderRules.stillDue(tasks[it.taskId], it.date, it.period, today) }
     }
 
     /**
@@ -88,6 +104,7 @@ class ReminderRepository(
 
     internal companion object {
         const val FIRED = "reminders_fired"
+        val RECENT_MARGIN = 2.hours
         private val KEYS = ListSerializer(String.serializer())
     }
 }

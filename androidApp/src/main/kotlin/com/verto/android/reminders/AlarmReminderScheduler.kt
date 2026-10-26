@@ -7,8 +7,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import com.verto.data.reminders.NotificationsEnabled
 import com.verto.data.reminders.ReminderActions
 import com.verto.data.reminders.ReminderScheduler
+import com.verto.data.reminders.planAlarms
 import com.verto.data.repository.ReminderRepository
 import com.verto.domain.rules.ReminderSlot
 import kotlinx.coroutines.CancellationException
@@ -30,6 +32,7 @@ class AlarmReminderScheduler(
     private val context: Context,
     private val reminders: ReminderRepository,
     private val actions: ReminderActions,
+    private val notifications: NotificationsEnabled,
     private val clock: Clock,
 ) : ReminderScheduler {
 
@@ -59,17 +62,20 @@ class AlarmReminderScheduler(
     }
 
     private suspend fun pass() {
-        val slots = reminders.upcoming()
-        val keys = slots.mapTo(mutableSetOf()) { it.key }
         val previous = prefs.getStringSet(SET_KEYS, null).orEmpty()
-        for (key in previous - keys) {
+        val plan = planAlarms(previous, reminders.upcoming(), reminders.recentDue(), notifications.enabled())
+        for (key in plan.cancel) {
             PendingIntent.getBroadcast(context, key.hashCode(), fireIntent(context, key), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
                 ?.let { alarms.cancel(it); it.cancel() }
         }
-        for (slot in slots) {
+        for (slot in plan.arm) {
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, slot.at.toEpochMilliseconds(), firePending(slot))
         }
-        prefs.edit().putStringSet(SET_KEYS, keys).apply()
+        prefs.edit().putStringSet(SET_KEYS, plan.tracked).apply()
+        for (slot in plan.postNow) {
+            val notice = actions.onFire(slot.taskId, slot.date, slot.period) ?: continue
+            ReminderNotifications.post(context, notice, slot.date, slot.period, slot.key)
+        }
 
         // A phone left alone never opens the app, so the next day's slots are picked up by this alarm.
         val horizon = PendingIntent.getBroadcast(

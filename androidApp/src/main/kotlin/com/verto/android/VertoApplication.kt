@@ -14,6 +14,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.runBlocking
 import com.verto.android.reminders.AlarmReminderScheduler
 import com.verto.android.reminders.ReminderNotifications
+import com.verto.data.reminders.NotificationsEnabled
 import com.verto.data.reminders.ReminderActions
 import com.verto.data.reminders.ReminderScheduler
 import org.koin.android.ext.koin.androidContext
@@ -30,8 +31,9 @@ class VertoApplication : Application() {
                     single { vertoDatabase(androidContext()) }
                     single<TokenStore> { PrefsTokenStore(androidContext()) }
                     single<SettingsStore> { PrefsSettingsStore(androidContext()) }
-                    single { ReminderActions(get(), get()) }
-                    single { AlarmReminderScheduler(androidContext(), get(), get(), get()) }
+                    single<NotificationsEnabled> { AndroidNotificationsEnabled(androidContext()) }
+                    single { ReminderActions(get(), get(), get()) }
+                    single { AlarmReminderScheduler(androidContext(), get(), get(), get(), get()) }
                     single<ReminderScheduler> { get<AlarmReminderScheduler>() }
                     single<NotificationPermission> { AndroidNotificationPermission(androidContext()) }
                     single { vertoHttpClient(OkHttp.create()) }

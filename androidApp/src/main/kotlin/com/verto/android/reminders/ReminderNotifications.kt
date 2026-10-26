@@ -26,7 +26,7 @@ object ReminderNotifications {
 
     /** One notification per slot (id from the key) so a later period never replaces an earlier one. */
     fun post(context: Context, notice: ReminderNotice, date: LocalDate, period: ReminderPeriod, key: String) {
-        // The slot is already claimed: without permission this reminder is simply lost, never retried.
+        // Checked before the claim too; this covers a revoke in between, when the reminder is simply lost.
         if (!AndroidNotificationPermission(context).granted()) return
         val id = key.hashCode()
         val open = PendingIntent.getActivity(

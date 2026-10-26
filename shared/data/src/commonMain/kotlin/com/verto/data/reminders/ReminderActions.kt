@@ -10,10 +10,16 @@ import kotlinx.datetime.LocalDate
 class ReminderActions(
     private val reminders: ReminderRepository,
     private val tasks: TaskRepository,
+    private val notifications: NotificationsEnabled,
 ) {
-    /** Null means stay silent: the slot is no longer owed or another alarm already took it. */
-    suspend fun onFire(taskId: String, date: LocalDate, period: ReminderPeriod): ReminderNotice? =
-        reminders.claim(taskId, date, period)
+    /**
+     * Null means stay silent: the slot is no longer owed, another alarm already took it, or notifications
+     * are off. In that last case the slot stays unclaimed, so turning them back on doesn't find it burnt.
+     */
+    suspend fun onFire(taskId: String, date: LocalDate, period: ReminderPeriod): ReminderNotice? {
+        if (!notifications.enabled()) return null
+        return reminders.claim(taskId, date, period)
+    }
 
     /** Same as the done circle in the list, so the steps are checked too. */
     suspend fun onDone(taskId: String) = tasks.setDone(taskId, true)

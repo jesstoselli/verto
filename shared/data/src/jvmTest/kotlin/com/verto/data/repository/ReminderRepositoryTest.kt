@@ -4,10 +4,12 @@ import com.verto.data.DataGraph
 import com.verto.data.TestZone
 import com.verto.data.db.SyncStateEntity
 import com.verto.data.localAt
+import com.verto.domain.VertoSettings
 import com.verto.domain.model.ReminderPeriod
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -95,6 +97,43 @@ class ReminderRepositoryTest {
         val log = graph.db.syncStateDao().get(ReminderRepository.FIRED)!!
         assertFalse("old|" in log, log)
         assertTrue("kept|2026-10-22|evening" in log, log)
+    }
+
+    @Test
+    fun recentDue_offersTodaysPassedSlotsWithinTheMargin_notFiredOnes() = runTest {
+        val id = irToday()
+        val evening = tasks.save(TaskDraft(null, "Ligar", dueDate = oct(23), reminders = setOf(ReminderPeriod.Afternoon)))
+        graph.clock.now = localAt(23, 14, 30)
+
+        assertEquals(listOf(evening), reminders.recentDue().map { it.taskId })
+
+        reminders.claim(evening, oct(23), ReminderPeriod.Afternoon)
+        assertTrue(reminders.recentDue().isEmpty())
+        // 09:00 is past the two-hour margin.
+        assertTrue(reminders.recentDue().none { it.taskId == id })
+    }
+
+    @Test
+    fun recentDue_skipsTasksNoLongerOwed() = runTest {
+        val id = tasks.save(TaskDraft(null, "Ligar", dueDate = oct(23), reminders = setOf(ReminderPeriod.Afternoon)))
+        tasks.setDone(id, true)
+        graph.clock.now = localAt(23, 14, 30)
+
+        assertTrue(reminders.recentDue().isEmpty())
+    }
+
+    // Past midnight the margin reaches yesterday's evening, which is no longer owed.
+    @Test
+    fun recentDue_afterMidnight_skipsYesterdaysSlots() = runTest {
+        val late = VertoSettings(quietStart = LocalTime(3, 0), quietEnd = LocalTime(3, 0), eveningAt = LocalTime(23, 30))
+        val nightOwl = ReminderRepository(graph.store, graph.clock, { TestZone }, { late })
+        tasks.save(TaskDraft(null, "Ligar", dueDate = oct(23), urgent = true, reminders = setOf(ReminderPeriod.Evening)))
+        graph.clock.now = localAt(23, 23, 45)
+        assertEquals(1, nightOwl.recentDue().size)
+
+        graph.clock.now = localAt(24, 0, 30)
+
+        assertTrue(nightOwl.recentDue().isEmpty())
     }
 
     @Test

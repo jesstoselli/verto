@@ -35,11 +35,19 @@ object ReminderRules {
         now: Instant,
         zone: TimeZone,
         horizon: Duration = 24.hours,
+    ): List<ReminderSlot> = between(tasks, settings, now, now + horizon, zone)
+
+    /** Slots in (from, to], sorted by `at`. Says nothing about whether a past one is still owed: see [stillDue]. */
+    fun between(
+        tasks: List<Task>,
+        settings: VertoSettings,
+        from: Instant,
+        to: Instant,
+        zone: TimeZone,
     ): List<ReminderSlot> {
-        val today = now.toLocalDateTime(zone).date
-        // A 24h horizon can only reach today and tomorrow in calendar terms.
-        val dates = listOf(today, today.plus(DatePeriod(days = 1)))
-        val limit = now + horizon
+        val today = from.toLocalDateTime(zone).date
+        val last = to.toLocalDateTime(zone).date
+        val dates = generateSequence(today) { it.plus(DatePeriod(days = 1)) }.takeWhile { it <= last }.toList()
         val slots = mutableListOf<ReminderSlot>()
         for (task in tasks) {
             if (task.doneAt != null || task.isSeries || task.reminders.isEmpty()) continue
@@ -50,7 +58,7 @@ object ReminderRules {
                 for (period in task.reminders) {
                     val time = effectiveTime(settings.timeOf(period), settings) ?: continue
                     val at = date.atTime(time).toInstant(zone)
-                    if (at > now && at <= limit) slots += ReminderSlot(task.id, date, period, at)
+                    if (at > from && at <= to) slots += ReminderSlot(task.id, date, period, at)
                 }
             }
         }

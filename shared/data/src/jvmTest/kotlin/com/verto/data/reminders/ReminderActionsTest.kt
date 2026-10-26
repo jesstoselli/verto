@@ -20,9 +20,11 @@ class ReminderActionsTest {
 
     private val graph = DataGraph(localAt(23, 9, 5))
     private val tasks = graph.tasks
+    private var notificationsOn = true
     private val actions = ReminderActions(
         ReminderRepository(graph.store, graph.clock, { TestZone }, { graph.settings }),
         tasks,
+        { notificationsOn },
     )
 
     @AfterTest
@@ -50,6 +52,18 @@ class ReminderActionsTest {
         assertNull(actions.onFire(id, today, ReminderPeriod.Evening))
         assertTrue(tasks.draftFor(id)!!.done)
         assertTrue(graph.db.stepDao().forTask(id).all { it.doneAt != null })
+    }
+
+    // Claiming would burn the slot for nothing: nobody sees a notification that can't be posted.
+    @Test
+    fun onFire_withNotificationsOff_leavesTheSlotUnclaimed() = runTest {
+        val id = morningAndEvening()
+        notificationsOn = false
+
+        assertNull(actions.onFire(id, today, ReminderPeriod.Morning))
+
+        notificationsOn = true
+        assertNotNull(actions.onFire(id, today, ReminderPeriod.Morning))
     }
 
     @Test
