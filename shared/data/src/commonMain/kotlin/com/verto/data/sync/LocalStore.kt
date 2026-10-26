@@ -24,7 +24,8 @@ data class RemoteChange(
     val deletedAt: Long?,
 )
 
-class LocalStore(val db: VertoDatabase) {
+/** The only way in to the database for app code: writes go through [write], so none can skip the outbox. */
+class LocalStore(internal val db: VertoDatabase) {
 
     /** Row and outbox entry commit together, so the sync engine can never miss a local change. */
     suspend fun <T> write(block: suspend WriteScope.() -> T): T =
