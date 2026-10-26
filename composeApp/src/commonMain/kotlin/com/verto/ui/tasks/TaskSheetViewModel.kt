@@ -277,6 +277,7 @@ class TaskSheetViewModel(
         }
         viewModelScope.launch {
             tasks.delete(id)
+            reminders.reschedule()
             _state.update { it.copy(deleted = true) }
         }
     }
@@ -288,6 +289,7 @@ class TaskSheetViewModel(
         _state.update { it.copy(confirmDelete = false) }
         viewModelScope.launch {
             series.deleteOccurrence(id)
+            reminders.reschedule()
             _state.update { it.copy(deleted = true) }
         }
     }
@@ -297,6 +299,7 @@ class TaskSheetViewModel(
         _state.update { it.copy(confirmDelete = false) }
         viewModelScope.launch {
             series.stopSeries(id, today)
+            reminders.reschedule()
             _state.update { it.copy(deleted = true) }
         }
     }

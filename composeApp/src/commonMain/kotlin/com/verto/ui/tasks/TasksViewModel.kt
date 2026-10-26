@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.verto.data.ZoneProvider
 import com.verto.data.reminders.ReminderScheduler
-import com.verto.data.repository.SeriesRepository
 import com.verto.data.repository.TaskRepository
 import com.verto.domain.SettingsSource
 import com.verto.domain.rules.LogicalDay
@@ -18,13 +17,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalTime
@@ -45,7 +41,6 @@ private data class DayClock(val now: Instant, val zone: TimeZone, val dayStartsA
 
 class TasksViewModel(
     private val tasks: TaskRepository,
-    private val series: SeriesRepository,
     private val reminders: ReminderScheduler,
     ticker: Ticker,
     zones: ZoneProvider,
@@ -66,36 +61,8 @@ class TasksViewModel(
         DayClock(now, zones.current(), settings.current().dayStartsAt)
     }.distinctUntilChangedBy { Triple(it.today, it.zone, it.dayStartsAt) }
 
-    /**
-     * Emits nothing: it only keeps the week generated while the list is on screen, on a day turn, a
-     * resume or a change in the active series. The first sync opening the gate generates from the sync
-     * engine's own hook, so minute ticks add nothing but writes.
-     */
-    private val generation: Flow<TasksUiState> = combine(
-        clock,
-        resumes,
-        tasks.observeTasks().map { rows -> rows.filter { it.isSeries }.map { it.id }.toSet() }.distinctUntilChanged(),
-    ) { day, _, _ -> day.today }
-        .transform { today ->
-            // A failed generation must not take the list down with it: the next trigger tries again.
-            try {
-                series.ensureOccurrences(today)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
-        }
-
-    /**
-     * Emits nothing: it keeps the reminder alarms in step with edits while the list is on screen.
-     * Debounced because a reorder or a series generation writes many rows in a burst.
-     */
-    private val reminderSync: Flow<TasksUiState> = tasks.observeTasks()
-        .distinctUntilChanged()
-        .debounce(REMINDER_DEBOUNCE_MS)
-        .transform { requestReschedule() }
-
-    val state: StateFlow<TasksUiState> = merge(listState(), generation, reminderSync)
+    // Generation and alarms live in DailyUpkeep: this screen only shows the list.
+    val state: StateFlow<TasksUiState> = listState()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
 
     private fun listState(): Flow<TasksUiState> = combine(
@@ -121,7 +88,10 @@ class TasksViewModel(
     }
 
     fun complete(taskId: String, done: Boolean) {
-        viewModelScope.launch { tasks.setDone(taskId, done) }
+        viewModelScope.launch {
+            tasks.setDone(taskId, done)
+            requestReschedule()
+        }
     }
 
     fun toggleStep(stepId: String) {
@@ -134,7 +104,6 @@ class TasksViewModel(
 
     fun onResume() {
         resumes.update { it + 1 }
-        requestReschedule()
     }
 
     // A failing platform scheduler must not take the list down with it.
@@ -149,6 +118,5 @@ class TasksViewModel(
 
     private companion object {
         const val TAB_KEY = "tasks_tab"
-        const val REMINDER_DEBOUNCE_MS = 1_000L
     }
 }

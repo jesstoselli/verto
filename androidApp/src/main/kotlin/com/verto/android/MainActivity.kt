@@ -41,10 +41,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Opening the app (or coming back to it) is when fresh data matters most.
+    // Opening the app (or coming back to it) is when fresh data matters most. The upkeep also covers a
+    // signed-out phone, whose sync never runs it, and a day that turned while the app sat in the background.
     override fun onStart() {
         super.onStart()
         scheduler.syncNow()
+        (application as VertoApplication).runUpkeep()
     }
 
     private companion object {

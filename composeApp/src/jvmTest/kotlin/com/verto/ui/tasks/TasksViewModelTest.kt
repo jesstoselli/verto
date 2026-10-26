@@ -2,18 +2,14 @@ package com.verto.ui.tasks
 
 import androidx.lifecycle.SavedStateHandle
 import com.verto.data.ZoneProvider
-import com.verto.data.repository.GenerationGate
-import com.verto.data.repository.SeriesRepository
 import com.verto.data.repository.StepDraft
 import com.verto.data.repository.TaskDraft
 import com.verto.ui.TestZone
 import com.verto.ui.ViewModelTest
 import com.verto.ui.uiAt
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
-import com.verto.data.db.TaskEntity
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
@@ -23,61 +19,35 @@ import kotlin.test.assertTrue
 class TasksViewModelTest : ViewModelTest() {
 
     private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) =
-        track(TasksViewModel(graph.tasks, graph.series, graph.scheduler, graph.ticker, ZoneProvider { TestZone }, graph.settings, saved))
+        track(TasksViewModel(graph.tasks, graph.scheduler, graph.ticker, ZoneProvider { TestZone }, graph.settings, saved))
 
     private fun oct(day: Int) = LocalDate(2026, 10, day)
 
     @Test
-    fun taskChange_reschedules() = runTest {
+    fun complete_reschedules() = runTest {
+        val id = graph.tasks.save(TaskDraft(null, "Comprar ração", dueDate = oct(15)))
         val vm = viewModel()
-        backgroundScope.launch { vm.state.collect {} }
         vm.state.first { it.list != null }
-        awaitReschedules(atLeast = 1)
-        val before = graph.reschedules
 
-        graph.tasks.save(TaskDraft(null, "Comprar ração", dueDate = oct(15)))
+        vm.complete(id, true)
 
-        awaitReschedules(atLeast = before + 1)
+        graph.rescheduleCount.first { it == 1 }
+        assertTrue(graph.tasks.draftFor(id)!!.done)
     }
 
+    // Generation lives in DailyUpkeep now, so a list nobody opens can't leave series reminders silent.
     @Test
-    fun resume_reschedules() = runTest {
+    fun showingTheList_doesNotGenerate() = runTest {
         val vm = viewModel()
-        val before = graph.reschedules
-
+        backgroundScope.launch { vm.state.collect { } }
+        vm.state.first { it.list != null }
         vm.onResume()
+        graph.advanceTo(uiAt(16, 10))
+        vm.state.first { it.list?.days?.first()?.date == oct(16) }
+        settle()
 
-        assertEquals(before + 1, graph.reschedules)
-    }
-
-    @Test
-    fun withoutSubscribers_taskChangesDoNotReschedule() = runTest {
-        viewModel()
-        graph.tasks.save(TaskDraft(null, "Comprar ração", dueDate = oct(15)))
-        delay(2_000)
-
+        assertEquals(0, graph.generationRuns)
         assertEquals(0, graph.reschedules)
-    }
-
-    // The debounce runs on virtual time while Room answers on a real thread, so both clocks are nudged.
-    private suspend fun awaitReschedules(atLeast: Int) {
-        repeat(500) {
-            if (graph.reschedules >= atLeast) return
-            delay(1_100)
-            Thread.sleep(10)
-        }
-        assertTrue(graph.reschedules >= atLeast, "expected ${graph.reschedules} >= $atLeast")
-    }
-
-    @Test
-    fun failingGeneration_keepsTheListAlive() = runTest {
-        val broken = SeriesRepository(graph.store, graph.clock, graph.ids, GenerationGate { error("disk full") })
-        val vm = track(TasksViewModel(graph.tasks, broken, graph.scheduler, graph.ticker, ZoneProvider { TestZone }, graph.settings, SavedStateHandle()))
-        vm.state.first { it.list != null }
-
-        graph.tasks.save(TaskDraft(null, "Comprar ração", dueDate = oct(15)))
-
-        vm.state.first { state -> state.list!!.days.any { day -> day.items.any { it.task.title == "Comprar ração" } } }
     }
 
     @Test
@@ -181,7 +151,7 @@ class TasksViewModelTest : ViewModelTest() {
     }
 
     @Test
-    fun dayTurn_generatesTheNewDay_andHidesTheMissedOne() = runTest {
+    fun dayTurn_showsTheNewDay_andHidesTheMissedOne() = runTest {
         graph.advanceTo(uiAt(22, 10))
         graph.series.createSeries(
             TaskDraft(null, "Academia"),
@@ -193,6 +163,7 @@ class TasksViewModelTest : ViewModelTest() {
         vm.state.first { state -> state.list?.days?.any { it.date == oct(22) && it.items.size == 1 } == true }
 
         graph.advanceTo(uiAt(23, 4, 30))
+        graph.series.ensureOccurrences(oct(23))
 
         val list = vm.state.first { state ->
             state.list?.days?.any { day -> day.items.any { it.task.dueDate == oct(29) } } == true
@@ -203,78 +174,8 @@ class TasksViewModelTest : ViewModelTest() {
         assertEquals(oct(22), next.missed)
     }
 
-    @Test
-    fun pulledSeries_generatesItsOccurrences() = runTest {
-        graph.advanceTo(uiAt(22, 10))
-        val vm = viewModel()
-        vm.state.first { it.list != null }
-
-        // A series arriving by pull is just a row written to the store.
-        graph.store.write {
-            put(
-                TaskEntity(
-                    id = "pulled-series",
-                    title = "Academia",
-                    notes = null,
-                    dueDate = null,
-                    dueKind = null,
-                    pinnedToToday = false,
-                    doneAt = null,
-                    updatedAt = 1L,
-                    deletedAt = null,
-                    repeatDays = "2,4",
-                    seriesStart = "2026-10-22",
-                ),
-            )
-        }
-
-        val list = vm.state.first { state ->
-            state.list?.days?.flatMap { it.items }?.count { it.task.seriesId == "pulled-series" } == 2
-        }.list!!
-        assertEquals(
-            listOf(oct(22), oct(27)),
-            list.days.flatMap { it.items }.mapNotNull { it.task.dueDate },
-        )
-    }
-
     // Two empty write transactions: whatever generation was already writing has finished.
     private suspend fun settle() = repeat(2) { graph.store.write { } }
-
-    @Test
-    fun generation_runsOnlyWhileTheListIsShown() = runTest {
-        val vm = viewModel()
-        settle()
-
-        assertEquals(0, graph.generationRuns)
-
-        backgroundScope.launch { vm.state.collect { } }
-        vm.state.first { it.list != null }
-        settle()
-        assertEquals(1, graph.generationRuns)
-    }
-
-    @Test
-    fun generation_followsTheDayAndResume_notTheMinute() = runTest {
-        val vm = viewModel()
-        backgroundScope.launch { vm.state.collect { } }
-        vm.state.first { it.list != null }
-        settle()
-        val start = graph.generationRuns
-
-        graph.advanceTo(uiAt(15, 10, 1))
-        settle()
-        graph.advanceTo(uiAt(15, 10, 2))
-        settle()
-        assertEquals(start, graph.generationRuns)
-
-        vm.onResume()
-        settle()
-        assertEquals(start + 1, graph.generationRuns)
-
-        graph.advanceTo(uiAt(16, 10))
-        settle()
-        assertEquals(start + 2, graph.generationRuns)
-    }
 
     @Test
     fun deletedDayInBetween_leavesNoTrace_andStoppedSeriesLosesTheIcon() = runTest {

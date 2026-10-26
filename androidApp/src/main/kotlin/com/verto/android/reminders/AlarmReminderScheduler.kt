@@ -50,13 +50,15 @@ class AlarmReminderScheduler(
     }
 
     /** For receivers, which must keep the process alive until the alarms are set. */
-    suspend fun rescheduleNow() = mutex.withLock {
-        try {
-            pass()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Reminder reschedule failed", e)
+    override suspend fun rescheduleNow() {
+        mutex.withLock {
+            try {
+                pass()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Reminder reschedule failed", e)
+            }
         }
     }
 

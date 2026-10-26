@@ -23,6 +23,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -58,9 +59,10 @@ class UiTestGraph(start: Instant = uiAt(15, 10)) {
     val store = LocalStore(db)
     val inbox = InboxRepository(store, clock, ids)
     val tasks = TaskRepository(store, clock, ids)
-    /** How many times the reminders were asked to reschedule. */
-    var reschedules = 0
-    val scheduler = ReminderScheduler { reschedules++ }
+    /** How many times the reminders were asked to reschedule; a flow so a test can await it without sleeping. */
+    val rescheduleCount = MutableStateFlow(0)
+    val reschedules: Int get() = rescheduleCount.value
+    val scheduler = ReminderScheduler { rescheduleCount.update { it + 1 } }
     /** How many times generation ran, counted at its gate. */
     var generationRuns = 0
     val series = SeriesRepository(store, clock, ids, GenerationGate { generationRuns++; true })

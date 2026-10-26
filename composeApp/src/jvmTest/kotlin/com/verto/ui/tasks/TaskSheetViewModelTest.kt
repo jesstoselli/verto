@@ -167,6 +167,7 @@ class TaskSheetViewModelTest : ViewModelTest() {
         vm.state.first { it.deleted }
         assertEquals(null, graph.tasks.draftFor(id))
         assertEquals(emptyList(), graph.tasks.observeAllSteps().first())
+        assertEquals(1, graph.reschedules)
     }
 
     @Test
@@ -301,6 +302,7 @@ class TaskSheetViewModelTest : ViewModelTest() {
         vm.state.first { it.deleted }
         assertNull(graph.tasks.draftFor(id))
         assertEquals(true, graph.tasks.observeTasks().first().single { it.id == seriesId }.repeat?.active)
+        assertEquals(1, graph.reschedules)
     }
 
     @Test
@@ -331,6 +333,7 @@ class TaskSheetViewModelTest : ViewModelTest() {
         vm.state.first { it.deleted }
         assertTrue(graph.tasks.observeTasks().first().single { it.id == seriesId }.repeat?.active != true)
         assertEquals(emptyList(), visible().filter { it.seriesId == seriesId })
+        assertEquals(1, graph.reschedules)
     }
 
     @Test

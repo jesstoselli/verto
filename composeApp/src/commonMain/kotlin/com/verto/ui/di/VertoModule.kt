@@ -1,5 +1,6 @@
 package com.verto.ui.di
 
+import com.verto.data.DailyUpkeep
 import com.verto.data.IdGenerator
 import com.verto.data.SystemZone
 import com.verto.data.UuidIdGenerator
@@ -7,7 +8,6 @@ import com.verto.data.ZoneProvider
 import com.verto.data.remote.AuthSession
 import com.verto.data.remote.TokenStore
 import com.verto.data.remote.VertoApi
-import com.verto.data.reminders.ReminderScheduler
 import com.verto.data.repository.InboxRepository
 import com.verto.data.repository.LegacyTaskMigration
 import com.verto.data.repository.ReminderRepository
@@ -62,13 +62,11 @@ val vertoModule = module {
         val clock = get<Clock>()
         val zones = get<ZoneProvider>()
         val settings = get<SettingsSource>()
-        val series = get<SeriesRepository>()
-        val reminders = get<ReminderScheduler>()
-        val today = { LogicalDay.of(clock.now(), zones.current(), settings.current().dayStartsAt) }
-        SyncEngine(get(), get(), get(), clock, today = today, afterPull = {
-            series.ensureOccurrences(today())
-            reminders.reschedule()
-        })
+        DailyUpkeep(get(), get()) { LogicalDay.of(clock.now(), zones.current(), settings.current().dayStartsAt) }
+    }
+    single {
+        val upkeep = get<DailyUpkeep>()
+        SyncEngine(get(), get(), get(), get(), today = upkeep.today, afterPull = { upkeep.run() })
     }
     // Lives as long as the process: syncing must not stop when a screen goes away.
     single { SyncScheduler.of(get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }

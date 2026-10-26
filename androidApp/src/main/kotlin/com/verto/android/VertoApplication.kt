@@ -2,6 +2,7 @@ package com.verto.android
 
 import android.app.Application
 import android.util.Log
+import com.verto.data.DailyUpkeep
 import com.verto.data.db.vertoDatabase
 import com.verto.data.remote.TokenStore
 import com.verto.data.remote.vertoHttpClient
@@ -11,6 +12,10 @@ import com.verto.data.sync.SyncScheduler
 import com.verto.ui.di.vertoModule
 import com.verto.ui.tasks.NotificationPermission
 import io.ktor.client.engine.okhttp.OkHttp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import com.verto.android.reminders.AlarmReminderScheduler
 import com.verto.android.reminders.ReminderNotifications
@@ -18,10 +23,13 @@ import com.verto.data.reminders.NotificationsEnabled
 import com.verto.data.reminders.ReminderActions
 import com.verto.data.reminders.ReminderScheduler
 import org.koin.android.ext.koin.androidContext
+import org.koin.android.ext.android.get
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
 
 class VertoApplication : Application() {
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
         val koin = startKoin {
@@ -48,8 +56,13 @@ class VertoApplication : Application() {
             .onFailure { Log.e(TAG, "Legacy task migration failed; retrying on next launch", it) }
         ReminderNotifications.createChannel(this)
         koin.get<SyncScheduler>().start()
-        koin.get<ReminderScheduler>().reschedule()
+        runUpkeep()
         SyncWorker.schedule(this)
+    }
+
+    /** Off the main thread, and not tied to a screen: leaving the app mid-run must not cancel generation. */
+    fun runUpkeep() {
+        background.launch { get<DailyUpkeep>().run() }
     }
 
     private companion object {

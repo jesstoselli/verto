@@ -3,6 +3,7 @@ package com.verto.android.reminders
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.verto.data.DailyUpkeep
 import com.verto.data.reminders.ReminderActions
 import com.verto.domain.model.ReminderPeriod
 import kotlinx.coroutines.CoroutineScope
@@ -18,10 +19,17 @@ class ReminderReceiver : BroadcastReceiver(), KoinComponent {
 
     private val actions: ReminderActions by inject()
     private val scheduler: AlarmReminderScheduler by inject()
+    private val upkeep: DailyUpkeep by inject()
 
     override fun onReceive(context: Context, intent: Intent) = runAsync {
-        if (intent.action == ACTION_FIRE) fire(context, intent)
-        scheduler.rescheduleNow()
+        when (intent.action) {
+            ACTION_FIRE -> {
+                fire(context, intent)
+                scheduler.rescheduleNow()
+            }
+            // Generates first, so a series' next occurrences get their alarms in this same pass.
+            ACTION_HORIZON -> upkeep.run()
+        }
     }
 
     private suspend fun fire(context: Context, intent: Intent) {
