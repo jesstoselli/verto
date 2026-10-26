@@ -55,6 +55,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -213,8 +214,9 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
                         Text(
                             "Hoje",
                             modifier = Modifier
-                                .clickable { scope.launch { scrollDaysToToday(animated = true) } }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { scope.launch { scrollDaysToToday(animated = true) } }
+                                .padding(horizontal = 12.dp, vertical = 14.dp),
                             color = MaterialTheme.colorScheme.primary,
                             style = MaterialTheme.typography.labelLarge,
                         )
@@ -339,7 +341,11 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
             foldSize = 13.dp,
             cornerRadius = 7.dp,
         ) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            // The glyph would be read as "mais"; the button is "Nova tarefa".
+            Box(
+                Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = "Nova tarefa" },
+                contentAlignment = Alignment.Center,
+            ) {
                 Text("+", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimary)
             }
         }
@@ -369,7 +375,7 @@ private fun TabButton(
     Column(
         modifier = modifier
             .width(IntrinsicSize.Max)
-            .defaultMinSize(minHeight = 44.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick),
         verticalArrangement = Arrangement.Bottom,
     ) {

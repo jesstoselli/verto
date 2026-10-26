@@ -127,10 +127,12 @@ fun EditorSection(
     hint: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
+    FoldedSurface(
         modifier = modifier.fillMaxWidth(),
+        foldColor = MaterialTheme.colorScheme.outlineVariant,
+        foldSize = 12.dp,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = MaterialTheme.shapes.large,
+        cornerRadius = 6.dp,
     ) {
         Column(
             Modifier.padding(16.dp),

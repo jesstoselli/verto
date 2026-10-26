@@ -2,10 +2,7 @@ package com.verto.ui.account
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -15,6 +12,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.verto.data.remote.AccountState
+import com.verto.ui.common.VertoLineField
+import com.verto.ui.common.VertoPrimaryButton
+import com.verto.ui.common.VertoSecondaryButton
 import com.verto.ui.common.EditorSection
 import com.verto.ui.common.EditorScaffold
 import com.verto.ui.common.Hint
@@ -33,33 +33,35 @@ fun AccountScreen(onClose: () -> Unit, viewModel: AccountViewModel = koinViewMod
             is AccountState.SignedIn -> {
                 EditorSection(title = "Sua conta") {
                     Text(account.email, style = MaterialTheme.typography.titleMedium)
-                    OutlinedButton(onClick = viewModel::syncNow, modifier = Modifier.fillMaxWidth()) { Text("Sincronizar agora") }
+                    VertoSecondaryButton(label = "Sincronizar agora", onClick = viewModel::syncNow)
                     TextButton(onClick = viewModel::logout) { Text("Sair desta conta") }
                     Hint("Sair não apaga nada deste celular.")
                 }
             }
             else -> {
                 EditorSection(title = "Entrar", hint = "Leva seu Verto com você entre os dispositivos.") {
-                    OutlinedTextField(
+                    VertoLineField(
                         value = state.email,
-                        textStyle = MaterialTheme.typography.fieldText,
                         onValueChange = viewModel::setEmail,
+                        placeholder = "voce@exemplo.com",
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("E-mail") },
+                        label = "E-mail",
+                        textStyle = MaterialTheme.typography.fieldText,
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     )
-                    OutlinedTextField(
+                    VertoLineField(
                         value = state.password,
-                        textStyle = MaterialTheme.typography.fieldText,
                         onValueChange = viewModel::setPassword,
+                        placeholder = "Sua senha",
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Senha") },
+                        label = "Senha",
+                        textStyle = MaterialTheme.typography.fieldText,
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     )
-                    Button(onClick = viewModel::login, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("Entrar") }
+                    VertoPrimaryButton(label = "Entrar", onClick = viewModel::login, enabled = !state.busy)
                     state.message?.let { Hint(it) }
                 }
             }

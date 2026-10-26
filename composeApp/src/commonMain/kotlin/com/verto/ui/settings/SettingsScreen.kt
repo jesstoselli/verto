@@ -4,11 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -19,6 +16,9 @@ import com.verto.ui.common.ClockMask
 import com.verto.ui.common.EditorScaffold
 import com.verto.ui.common.EditorSection
 import com.verto.ui.common.Hint
+import com.verto.ui.common.VertoChoice
+import com.verto.ui.common.VertoLineField
+import com.verto.ui.common.VertoSecondaryButton
 import org.koin.compose.viewmodel.koinViewModel
 import com.verto.ui.theme.fieldText
 
@@ -30,32 +30,34 @@ fun SettingsScreen(onOpenAccount: () -> Unit, onClose: () -> Unit, viewModel: Se
         EditorSection("Virada do dia", hint = "Antes desse horário ainda conta como ontem.") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 (0..6).forEach { hour ->
-                    FilterChip(
+                    VertoChoice(
+                        label = "0$hour:00",
                         selected = state.dayStartHour == hour,
                         onClick = { viewModel.setDayStartHour(hour) },
-                        label = { Text("0$hour:00") },
                     )
                 }
             }
         }
         EditorSection("Horário de silêncio", hint = "Quando o Verto tiver notificações, elas ficam quietas nesse intervalo.") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
+                VertoLineField(
                     value = state.quietStart,
-                    textStyle = MaterialTheme.typography.fieldText,
                     onValueChange = viewModel::setQuietStart,
+                    placeholder = "22:00",
                     modifier = Modifier.weight(1f),
-                    label = { Text("De") },
+                    label = "De",
+                    textStyle = MaterialTheme.typography.fieldText,
                     singleLine = true,
                     visualTransformation = ClockMask,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
-                OutlinedTextField(
+                VertoLineField(
                     value = state.quietEnd,
-                    textStyle = MaterialTheme.typography.fieldText,
                     onValueChange = viewModel::setQuietEnd,
+                    placeholder = "08:00",
                     modifier = Modifier.weight(1f),
-                    label = { Text("Até") },
+                    label = "Até",
+                    textStyle = MaterialTheme.typography.fieldText,
                     singleLine = true,
                     visualTransformation = ClockMask,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -64,7 +66,7 @@ fun SettingsScreen(onOpenAccount: () -> Unit, onClose: () -> Unit, viewModel: Se
             state.message?.let { Hint(it) }
         }
         EditorSection("Conta e sync", hint = "Login, sair e quando foi a última sincronização.") {
-            TextButton(onClick = onOpenAccount) { Text("Abrir Conta e sync") }
+            VertoSecondaryButton(label = "Abrir Conta e sync", onClick = onOpenAccount)
         }
     }
 }

@@ -99,7 +99,7 @@ fun TaskSheet(
     ModalBottomSheet(
         onDismissRequest = onClose,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 8.dp, topEnd = 0.dp),
+        shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = {
             Box(

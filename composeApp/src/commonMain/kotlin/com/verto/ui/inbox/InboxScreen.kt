@@ -1,8 +1,9 @@
 package com.verto.ui.inbox
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -93,8 +95,9 @@ fun InboxScreen(viewModel: InboxViewModel = koinViewModel()) {
                             Text(
                                 "Guardar",
                                 modifier = Modifier
-                                    .clickable(enabled = enabled, onClick = viewModel::capture)
-                                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clickable(enabled = enabled, role = Role.Button, onClick = viewModel::capture)
+                                    .padding(horizontal = 6.dp, vertical = 14.dp),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                             )

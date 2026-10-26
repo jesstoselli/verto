@@ -36,10 +36,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -57,6 +59,7 @@ fun VertoLineField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     focusRequester: FocusRequester? = null,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
@@ -92,6 +95,7 @@ fun VertoLineField(
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
+            visualTransformation = visualTransformation,
             decorationBox = { innerField ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     leading?.invoke()
@@ -196,18 +200,41 @@ fun VertoToggle(checked: Boolean, onToggle: () -> Unit, accent: Color, modifier:
 }
 
 @Composable
-fun VertoPrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun VertoPrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     FoldedSurface(
-        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 54.dp),
-        foldColor = MaterialTheme.colorScheme.secondary,
+        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 54.dp).semantics { if (!enabled) disabled() },
+        foldColor = if (enabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant,
         foldSize = 11.dp,
-        color = MaterialTheme.colorScheme.primary,
+        color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
         cornerRadius = 6.dp,
-        onClick = onClick,
+        onClick = if (enabled) onClick else null,
         onClickLabel = label,
     ) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
-            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** The quieter sibling of [VertoPrimaryButton]: outline and fold only, for the second action on a screen. */
+@Composable
+fun VertoSecondaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FoldedSurface(
+        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 50.dp),
+        foldColor = MaterialTheme.colorScheme.primary,
+        foldSize = 9.dp,
+        color = Color.Transparent,
+        cornerRadius = 6.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        onClick = onClick,
+        onClickLabel = label,
+    ) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
     }
 }
