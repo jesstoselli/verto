@@ -1,25 +1,6 @@
 package com.verto.ui.di
 
-import com.verto.data.DailyUpkeep
-import com.verto.data.IdGenerator
-import com.verto.data.SystemZone
-import com.verto.data.UuidIdGenerator
-import com.verto.data.ZoneProvider
-import com.verto.data.remote.AuthSession
-import com.verto.data.remote.TokenStore
-import com.verto.data.remote.VertoApi
-import com.verto.data.repository.InboxRepository
-import com.verto.data.repository.LegacyTaskMigration
-import com.verto.data.repository.ReminderRepository
-import com.verto.data.repository.SeriesRepository
-import com.verto.data.repository.TaskRepository
-import com.verto.data.repository.firstSyncGate
-import com.verto.data.settings.SettingsRepository
-import com.verto.data.sync.LocalStore
-import com.verto.data.sync.SyncEngine
-import com.verto.data.sync.SyncScheduler
-import com.verto.domain.SettingsSource
-import com.verto.domain.rules.LogicalDay
+import com.verto.data.di.dataModule
 import com.verto.ui.account.AccountViewModel
 import com.verto.ui.common.ClockTicker
 import com.verto.ui.common.Ticker
@@ -28,48 +9,15 @@ import com.verto.ui.settings.SettingsViewModel
 import com.verto.ui.tasks.TaskSheetArgs
 import com.verto.ui.tasks.TaskSheetViewModel
 import com.verto.ui.tasks.TasksViewModel
-import kotlin.time.Clock
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.datetime.LocalDate
-import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
-/** Expects a VertoDatabase, a TokenStore, a SettingsStore, a ReminderScheduler, a NotificationPermission and an HttpClient from the platform module (androidApp). */
+/** The screens: ViewModels and the UI clock, on top of [dataModule]. Also expects a NotificationPermission from the platform. */
 val vertoModule = module {
-    single { SettingsRepository(get()) }
-    single<SettingsSource> { get<SettingsRepository>() }
-    single<Clock> { Clock.System }
-    single<IdGenerator> { UuidIdGenerator }
-    single<ZoneProvider> { SystemZone }
+    includes(dataModule)
     single<Ticker> { ClockTicker(get()) }
-    single { LocalStore(get()) }
-    singleOf(::InboxRepository)
-    singleOf(::TaskRepository)
-    single {
-        val tokens = get<TokenStore>()
-        firstSyncGate(signedIn = { tokens.load() != null }, store = get())
-    }
-    singleOf(::SeriesRepository)
-    singleOf(::ReminderRepository)
-    single { VertoApi(get()) }
-    single { AuthSession(get(), get()) }
-    single { LegacyTaskMigration(get(), get(), get(), get()) }
-    single {
-        val clock = get<Clock>()
-        val zones = get<ZoneProvider>()
-        val settings = get<SettingsSource>()
-        DailyUpkeep(get(), get()) { LogicalDay.of(clock.now(), zones.current(), settings.current().dayStartsAt) }
-    }
-    single {
-        val upkeep = get<DailyUpkeep>()
-        SyncEngine(get(), get(), get(), get(), today = upkeep.today, afterPull = { upkeep.run() })
-    }
-    // Lives as long as the process: syncing must not stop when a screen goes away.
-    single { SyncScheduler.of(get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
     viewModelOf(::AccountViewModel)
     viewModelOf(::InboxViewModel)
     viewModelOf(::TasksViewModel)

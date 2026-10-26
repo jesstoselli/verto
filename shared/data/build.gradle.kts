@@ -29,6 +29,8 @@ kotlin {
             api(libs.room.runtime)
             implementation(libs.sqlite.bundled)
             implementation(libs.kotlinx.coroutines.core)
+            implementation(project.dependencies.platform(libs.koin.bom))
+            implementation(libs.koin.core)
             implementation(libs.kotlinx.serialization.json)
             api(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
