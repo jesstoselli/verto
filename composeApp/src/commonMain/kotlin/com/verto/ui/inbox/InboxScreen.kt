@@ -1,6 +1,7 @@
 package com.verto.ui.inbox
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,9 +21,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,6 +39,7 @@ import com.verto.ui.common.EmptyState
 import com.verto.ui.common.FoldedSurface
 import com.verto.ui.common.ScreenHeader
 import com.verto.ui.common.SectionHeader
+import com.verto.ui.common.VertoLineField
 import com.verto.ui.tasks.TaskSheet
 import com.verto.ui.tasks.TaskSheetArgs
 import com.verto.ui.theme.BettaPeriwinkle
@@ -69,27 +69,35 @@ fun InboxScreen(viewModel: InboxViewModel = koinViewModel()) {
                 modifier = Modifier.fillMaxWidth(),
                 foldColor = MaterialTheme.colorScheme.tertiary,
                 foldSize = 20.dp,
+                cornerRadius = 6.dp,
             ) {
                 Column(
                     Modifier.padding(start = 16.dp, end = 28.dp, top = 16.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text("O que apareceu?", style = MaterialTheme.typography.titleMedium)
-                    OutlinedTextField(
+                    VertoLineField(
                         value = state.draft,
                         textStyle = MaterialTheme.typography.fieldText,
                         onValueChange = viewModel::onDraftChange,
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Escreve do jeito que vier.") },
+                        placeholder = "Escreve do jeito que vier.",
                         singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Sentences,
                             imeAction = ImeAction.Done,
                         ),
                         keyboardActions = KeyboardActions(onDone = { viewModel.capture() }),
-                        trailingIcon = {
-                            TextButton(onClick = viewModel::capture, enabled = state.draft.isNotBlank()) { Text("Guardar") }
+                        trailing = {
+                            val enabled = state.draft.isNotBlank()
+                            Text(
+                                "Guardar",
+                                modifier = Modifier
+                                    .clickable(enabled = enabled, onClick = viewModel::capture)
+                                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                            )
                         },
                     )
                 }
@@ -161,6 +169,7 @@ private fun InboxRow(text: String, muted: Boolean, actions: List<Pair<String, ()
         modifier = Modifier.fillMaxWidth(),
         foldColor = if (muted) BettaPeriwinkle.copy(alpha = 0.55f) else MaterialTheme.colorScheme.secondary,
         foldSize = 10.dp,
+        cornerRadius = 6.dp,
     ) {
         Row(
             Modifier.padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),

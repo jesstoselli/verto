@@ -1,7 +1,7 @@
 package com.verto.ui.tasks
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,17 +16,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -66,6 +66,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.LocalDate
 import org.koin.compose.viewmodel.koinViewModel
+import com.verto.ui.common.FoldedSurface
 
 /** One emitted LazyColumn row; [section] lets the scroll position name the day at the top. */
 private sealed interface DayRow {
@@ -311,7 +312,7 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
                 }
             }
         }
-        FloatingActionButton(
+        FoldedSurface(
             onClick = {
                 val date = when (state.tab) {
                     TasksTab.Someday -> null
@@ -322,9 +323,16 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
                 }
                 openSheet(null, date)
             },
-            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp),
+            onClickLabel = "Nova tarefa",
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp).size(62.dp),
+            color = MaterialTheme.colorScheme.primary,
+            foldColor = MaterialTheme.colorScheme.secondary,
+            foldSize = 13.dp,
+            cornerRadius = 7.dp,
         ) {
-            Icon(Icons.Filled.Add, contentDescription = "Nova tarefa")
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("+", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimary)
+            }
         }
     }
 
@@ -349,42 +357,49 @@ private fun TabButton(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    Box(modifier) {
-        Surface(
-            onClick = onClick,
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-            shape = MaterialTheme.shapes.small,
-            color = if (selected) colors.primary else colors.surface,
-            contentColor = if (selected) colors.onPrimary else colors.onSurfaceVariant,
-            border = if (selected) null else BorderStroke(1.dp, colors.outlineVariant),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
+    FoldedSurface(
+        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp),
+        color = if (selected) colors.primary.copy(alpha = 0.14f) else Color.Transparent,
+        foldColor = if (selected) colors.primary else Color.Transparent,
+        foldSize = if (selected) 9.dp else 0.dp,
+        cornerRadius = 3.dp,
+        onClick = onClick,
+        onClickLabel = label,
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(
                     label,
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) colors.onSurface else colors.onSurfaceVariant,
                     maxLines = 1,
                 )
-            }
-        }
-        if (badge > 0) {
-            val coral = coralColors()
-            Surface(
-                onClick = onBadgeClick,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 6.dp, y = (-8).dp)
-                    .defaultMinSize(minWidth = 24.dp, minHeight = 24.dp)
-                    .semantics { contentDescription = "$badge atrasadas, ir até elas" },
-                shape = CircleShape,
-                color = coral.coral,
-                contentColor = coral.onCoral,
-                border = BorderStroke(2.dp, colors.background),
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 5.dp)) {
-                    Text("$badge", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                if (badge > 0) {
+                    val coral = coralColors()
+                    Text(
+                        "$badge",
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 28.dp, minHeight = 28.dp)
+                            .clickable(onClickLabel = "$badge atrasadas, ir até elas", onClick = onBadgeClick)
+                            .background(coral.coral.copy(alpha = 0.18f), MaterialTheme.shapes.extraSmall)
+                            .padding(horizontal = 7.dp, vertical = 4.dp),
+                        color = coral.coral,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
+            Box(
+                Modifier.fillMaxWidth().height(if (selected) 3.dp else 1.dp).background(
+                    if (selected) colors.primary else colors.outlineVariant,
+                ),
+            )
         }
     }
 }

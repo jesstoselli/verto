@@ -1,7 +1,9 @@
 package com.verto.ui.tasks
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -10,29 +12,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -47,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
@@ -55,11 +51,15 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.verto.ui.theme.OnUrgentCoral
-import com.verto.ui.theme.OnUrgentCoralLight
 import com.verto.ui.theme.UrgentCoral
 import com.verto.ui.theme.UrgentCoralLight
 import com.verto.ui.theme.fieldText
+import com.verto.ui.common.FoldedSurface
+import com.verto.ui.common.VertoCheck
+import com.verto.ui.common.VertoChoice
+import com.verto.ui.common.VertoLineField
+import com.verto.ui.common.VertoPrimaryButton
+import com.verto.ui.common.VertoToggle
 import kotlinx.datetime.LocalDate
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -96,7 +96,18 @@ fun TaskSheet(
         },
     )
 
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheetState) {
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 8.dp, topEnd = 0.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = {
+            Box(
+                Modifier.padding(top = 14.dp, bottom = 18.dp).size(width = 42.dp, height = 3.dp)
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        },
+    ) {
         val titleFocus = remember { FocusRequester() }
         val keyboard = LocalSoftwareKeyboardController.current
         val focusManager = LocalFocusManager.current
@@ -123,42 +134,43 @@ fun TaskSheet(
                     .padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                OutlinedTextField(
+                VertoLineField(
                     value = state.title,
                     onValueChange = viewModel::setTitle,
                     textStyle = MaterialTheme.typography.fieldText,
-                    modifier = Modifier.fillMaxWidth().focusRequester(titleFocus),
-                    placeholder = { Text("O que precisa ser feito?") },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = "O que precisa ser feito?",
                     singleLine = true,
                     isError = state.titleMissing,
-                    supportingText = if (state.titleMissing) ({ Text("Dá um nome pra tarefa.") }) else null,
+                    supportingText = if (state.titleMissing) "Dá um nome pra tarefa." else null,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                    focusRequester = titleFocus,
                 )
 
-                SectionLabel("QUANDO")
+                SectionLabel("Quando")
                 val choices = remember(today) { dateChoices(today) }
                 val quickDates = remember(choices) { choices.filterIsInstance<DateChoice.On>().map { it.date } }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     choices.forEach { choice ->
                         when (choice) {
-                            is DateChoice.On -> FilterChip(
+                            is DateChoice.On -> VertoChoice(
+                                label = choice.label,
                                 selected = choice.date in state.dates,
                                 onClick = { viewModel.toggleDate(choice.date) },
-                                label = { Text(choice.label) },
                             )
                             DateChoice.Pick -> {
                                 val picked = state.dates.firstOrNull { it !in quickDates }
-                                FilterChip(
+                                VertoChoice(
+                                    label = pickLabel(picked),
                                     selected = picked != null,
                                     onClick = { pickingDate = true },
-                                    label = { Text(pickLabel(picked)) },
                                 )
                             }
-                            DateChoice.NoDate -> FilterChip(
+                            DateChoice.NoDate -> VertoChoice(
+                                label = "Sem data",
                                 selected = state.dates.isEmpty(),
                                 onClick = viewModel::setNoDate,
-                                label = { Text("Sem data") },
                             )
                         }
                     }
@@ -170,7 +182,7 @@ fun TaskSheet(
 
                 UrgentRow(urgent = state.urgent, onToggle = viewModel::toggleUrgent)
 
-                SectionLabel("PASSOS (OPCIONAL)")
+                SectionLabel("Passos, se ajudar")
                 StepFields(
                     steps = state.steps,
                     onChange = viewModel::setStep,
@@ -179,12 +191,13 @@ fun TaskSheet(
                     onMove = viewModel::moveStep,
                 )
 
-                OutlinedTextField(
+                VertoLineField(
                     value = state.notes,
                     onValueChange = viewModel::setNotes,
                     textStyle = MaterialTheme.typography.fieldText,
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Notas (opcional)") },
+                    label = "Notas, se precisar",
+                    placeholder = "Anotações livres",
                     minLines = 2,
                 )
 
@@ -204,7 +217,7 @@ fun TaskSheet(
                 state.saveError?.let { message ->
                     Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
-                Button(onClick = viewModel::save, modifier = Modifier.fillMaxWidth()) { Text("Salvar") }
+                VertoPrimaryButton(label = "Salvar", onClick = viewModel::save)
             }
         }
     }
@@ -263,7 +276,7 @@ private fun WeeklyRow(weekly: Boolean, onChange: (Boolean) -> Unit) {
         modifier = Modifier.fillMaxWidth().clickable { onChange(!weekly) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = weekly, onCheckedChange = onChange)
+        VertoCheck(checked = weekly, onCheckedChange = onChange)
         Text("Toda semana", style = MaterialTheme.typography.bodyLarge)
     }
 }
@@ -272,19 +285,18 @@ private fun WeeklyRow(weekly: Boolean, onChange: (Boolean) -> Unit) {
 private fun UrgentRow(urgent: Boolean, onToggle: () -> Unit) {
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val coral: Color = if (dark) UrgentCoral else UrgentCoralLight
-    val onCoral: Color = if (dark) OnUrgentCoral else OnUrgentCoralLight
-    Surface(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle),
-        shape = MaterialTheme.shapes.medium,
-        color = if (urgent) coral.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainer,
+    FoldedSurface(
+        modifier = Modifier.fillMaxWidth(),
+        foldColor = if (urgent) coral else MaterialTheme.colorScheme.outlineVariant,
+        foldSize = 9.dp,
+        cornerRadius = 4.dp,
+        color = if (urgent) coral.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainer,
+        onClick = onToggle,
+        onClickLabel = "Urgente",
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Urgente", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            Switch(
-                checked = urgent,
-                onCheckedChange = { onToggle() },
-                colors = SwitchDefaults.colors(checkedThumbColor = onCoral, checkedTrackColor = coral, checkedBorderColor = coral),
-            )
+            VertoToggle(checked = urgent, onToggle = onToggle, accent = coral)
         }
     }
 }
@@ -309,14 +321,15 @@ private fun StepFields(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         steps.forEachIndexed { index, title ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
+                VertoLineField(
                     value = title,
                     onValueChange = { onChange(index, it) },
                     textStyle = MaterialTheme.typography.fieldText,
-                    modifier = Modifier.weight(1f).focusRequester(requesters[index]),
-                    leadingIcon = { Text("${index + 1}", style = MaterialTheme.typography.labelLarge) },
-                    placeholder = { Text("O que fazer") },
+                    modifier = Modifier.weight(1f),
+                    leading = { Text("${index + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary) },
+                    placeholder = "O que fazer",
                     singleLine = true,
+                    focusRequester = requesters[index],
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     keyboardActions = KeyboardActions(onNext = {
                         // Enter on a filled last step opens the next one; on an empty last step it just moves on.

@@ -14,18 +14,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -41,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.verto.domain.rules.TaskItem
 import kotlinx.datetime.LocalDate
 import com.verto.ui.common.FoldedSurface
+import com.verto.ui.common.VertoCheck
 import com.verto.ui.theme.OnUrgentCoral
 import com.verto.ui.theme.OnUrgentCoralLight
 import com.verto.ui.theme.TaskAccent
@@ -84,7 +81,7 @@ fun TaskCard(
         modifier = modifier.fillMaxWidth(),
         foldColor = TaskAccent.copy(alpha = 0.55f),
         foldSize = 14.dp,
-        cornerRadius = 14.dp,
+        cornerRadius = 6.dp,
         border = if (overdue) BorderStroke(1.dp, coral.coral.copy(alpha = 0.35f)) else null,
     ) {
         Row(Modifier.height(IntrinsicSize.Min)) {
@@ -152,10 +149,10 @@ fun TaskCard(
                     if (task.urgent) {
                         // Spacing keeps the tag off the title even when the title is cut short.
                         Text(
-                            "URGENTE",
+                            "Urgente",
                             modifier = Modifier
                                 .padding(start = 8.dp)
-                                .background(coral.coral, RoundedCornerShape(6.dp))
+                                .background(coral.coral, RoundedCornerShape(2.dp))
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                             color = coral.onCoral,
                             style = MaterialTheme.typography.labelSmall,
@@ -180,7 +177,7 @@ fun TaskCard(
                                 Modifier.fillMaxWidth().clickable { onToggleStep(step.id) },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Checkbox(checked = checked, onCheckedChange = { onToggleStep(step.id) })
+                                VertoCheck(checked = checked, onCheckedChange = { onToggleStep(step.id) })
                                 Text(
                                     step.title,
                                     style = MaterialTheme.typography.bodyMedium,
@@ -217,20 +214,11 @@ private fun ProgressStripe(progress: Float) {
 
 @Composable
 private fun CompleteButton(done: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier
-            .padding(start = 4.dp)
-            .size(32.dp)
-            .semantics { contentDescription = if (done) "Desconcluir" else "Concluir" },
-        shape = CircleShape,
-        color = if (done) TaskAccent else Color.Transparent,
-        border = if (done) null else BorderStroke(2.dp, MaterialTheme.colorScheme.outline),
-    ) {
-        if (done) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(20.dp))
-            }
-        }
-    }
+    VertoCheck(
+        checked = done,
+        onCheckedChange = { onClick() },
+        modifier = Modifier.padding(start = 4.dp).semantics {
+            contentDescription = if (done) "Desconcluir" else "Concluir"
+        },
+    )
 }

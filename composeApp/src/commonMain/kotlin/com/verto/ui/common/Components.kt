@@ -99,12 +99,14 @@ fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Surface(
+        FoldedSurface(
             modifier = Modifier.size(58.dp),
-            shape = CircleShape,
             color = MaterialTheme.colorScheme.primaryContainer,
+            foldColor = MaterialTheme.colorScheme.tertiary,
+            foldSize = 12.dp,
+            cornerRadius = 6.dp,
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("V", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
             }
         }

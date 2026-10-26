@@ -78,7 +78,7 @@ fun FoldedSurface(
 ) {
     val shape = remember(cornerRadius, foldSize) { FoldedShape(cornerRadius, foldSize) }
     val body: @Composable () -> Unit = { Box(content = content) }
-    Box(modifier.defaultMinSize(minHeight = 48.dp)) {
+    Box(modifier.defaultMinSize(minHeight = 48.dp), propagateMinConstraints = true) {
         if (onClick == null) {
             Surface(color = color, shape = shape, shadowElevation = shadowElevation, border = border, content = body)
         } else {

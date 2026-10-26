@@ -5,28 +5,25 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Create
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -40,9 +37,9 @@ import com.verto.ui.settings.SettingsScreen
 import com.verto.ui.tasks.TasksScreen
 import kotlin.reflect.KClass
 
-internal enum class PrimaryTab(val route: Any, val routeClass: KClass<*>, val label: String, val icon: ImageVector) {
-    Tasks(TasksRoute, TasksRoute::class, "Tarefas", Icons.AutoMirrored.Filled.List),
-    Inbox(InboxRoute, InboxRoute::class, "Rascunho", Icons.Filled.Create),
+internal enum class PrimaryTab(val route: Any, val routeClass: KClass<*>, val label: String) {
+    Tasks(TasksRoute, TasksRoute::class, "Tarefas"),
+    Inbox(InboxRoute, InboxRoute::class, "Rascunho"),
 }
 
 @Composable
@@ -57,45 +54,50 @@ fun VertoNavHost() {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (showTabs) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    tonalElevation = 0.dp,
-                ) {
-                    PrimaryTab.entries.forEach { tab ->
-                        val selected = destination?.hasRoute(tab.routeClass) == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                nav.navigate(tab.route) {
-                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(tab.icon, contentDescription = null)
-                                    Spacer(Modifier.height(3.dp))
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp) {
+                    Row(
+                        Modifier.fillMaxWidth().navigationBarsPadding().height(68.dp).selectableGroup(),
+                    ) {
+                        PrimaryTab.entries.forEach { tab ->
+                            val selected = destination?.hasRoute(tab.routeClass) == true
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .height(68.dp)
+                                    .selectable(
+                                        selected = selected,
+                                        role = Role.Tab,
+                                        onClick = {
+                                            nav.navigate(tab.route) {
+                                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                                launchSingleTop = true
+                                                restoreState = true
+                                            }
+                                        },
+                                    ),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Spacer(Modifier.height(14.dp))
+                                Text(
+                                    tab.label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(9.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(
-                                        Modifier
-                                            .width(18.dp)
-                                            .height(2.dp)
-                                            .background(
-                                                if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                                CircleShape,
-                                            ),
+                                        Modifier.width(24.dp).height(2.dp).background(
+                                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                        ),
+                                    )
+                                    Box(
+                                        Modifier.width(6.dp).height(6.dp).background(
+                                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                        ),
                                     )
                                 }
-                            },
-                            label = { Text(tab.label, style = MaterialTheme.typography.labelMedium) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.onSurface,
-                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                indicatorColor = Color.Transparent,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                        )
+                            }
+                        }
                     }
                 }
             }
