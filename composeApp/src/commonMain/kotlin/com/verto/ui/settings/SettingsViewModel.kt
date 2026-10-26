@@ -3,9 +3,14 @@ package com.verto.ui.settings
 import androidx.lifecycle.ViewModel
 import com.verto.data.reminders.ReminderScheduler
 import com.verto.data.settings.SettingsRepository
+import com.verto.domain.VertoSettings
+import com.verto.domain.model.ReminderPeriod
+import com.verto.domain.rules.ReminderRules
 import com.verto.ui.common.clockDigits
 import com.verto.ui.common.hhmm
 import com.verto.ui.common.parseClock
+import com.verto.ui.tasks.reminderClock
+import com.verto.ui.tasks.reminderName
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,9 +94,20 @@ class SettingsViewModel(
             else -> {
                 settings.update { it.copy(morningAt = morning, afternoonAt = afternoon, eveningAt = evening) }
                 reminders.reschedule()
-                null
+                quietWarning(settings.current())
             }
         }
         _state.value = next.copy(reminderMessage = message)
     }
+
+    // Same rule as the alarms, so the warning can never promise something they won't do.
+    private fun quietWarning(saved: VertoSettings): String? =
+        ReminderPeriod.entries.mapNotNull { period ->
+            val time = saved.timeOf(period)
+            when (val effective = ReminderRules.effectiveTime(time, saved)) {
+                time -> null
+                null -> "${reminderName(period)} cai no silêncio e não vai tocar."
+                else -> "${reminderName(period)} cai no silêncio: chega às ${reminderClock(effective)}."
+            }
+        }.joinToString(" ").ifEmpty { null }
 }

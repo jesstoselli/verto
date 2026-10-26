@@ -75,8 +75,11 @@ object ReminderRules {
         return due == date || (task.urgent && due < date)
     }
 
-    /** The period time pushed to the end of quiet hours, or null when that end falls on another day. */
-    private fun effectiveTime(time: LocalTime, settings: VertoSettings): LocalTime? {
+    /**
+     * The period time pushed to the end of quiet hours, or null when that end falls on another day. Public
+     * so Ajustes can warn with the very rule the alarms follow.
+     */
+    fun effectiveTime(time: LocalTime, settings: VertoSettings): LocalTime? {
         val start = settings.quietStart
         val end = settings.quietEnd
         if (start == end) return time

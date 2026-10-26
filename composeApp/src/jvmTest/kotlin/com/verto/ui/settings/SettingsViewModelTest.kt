@@ -85,4 +85,35 @@ class SettingsViewModelTest : ViewModelTest() {
 
         assertEquals(before + 1, graph.reschedules)
     }
+
+    @Test
+    fun reminderInsideQuiet_warns() {
+        val vm = viewModel()
+
+        // The default silence is 22:00–08:00, across midnight.
+        vm.setMorning("0730")
+        assertEquals("Manhã cai no silêncio: chega às 8:00.", vm.state.value.reminderMessage)
+        assertEquals(LocalTime(7, 30), graph.settings.current().morningAt)
+
+        vm.setEvening("2230")
+        assertEquals(
+            "Manhã cai no silêncio: chega às 8:00. Noite cai no silêncio e não vai tocar.",
+            vm.state.value.reminderMessage,
+        )
+
+        vm.setMorning("0900")
+        vm.setEvening("1900")
+        assertEquals(null, vm.state.value.reminderMessage)
+    }
+
+    @Test
+    fun reminderInsideDaytimeQuiet_movesToItsEnd() {
+        val vm = viewModel()
+        vm.setQuietStart("1300")
+        vm.setQuietEnd("1500")
+
+        vm.setAfternoon("1400")
+
+        assertEquals("Tarde cai no silêncio: chega às 15:00.", vm.state.value.reminderMessage)
+    }
 }
