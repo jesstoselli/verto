@@ -13,11 +13,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The open editor: [id] is null for a new category. */
+/** The open editor: [id] is null for a new category; [originalName] is the saved name, for the delete prompt. */
 data class CategoryEditor(
     val id: String?,
     val name: String,
     val color: CategoryColor,
+    val originalName: String = name,
     val nameMissing: Boolean = false,
     val confirmingDelete: Boolean = false,
 )
@@ -43,7 +44,7 @@ class CategoriesViewModel(private val categories: CategoryRepository) : ViewMode
         editor.value = CategoryEditor(category.id, category.name, category.color)
     }
 
-    fun setName(text: String) = editor.update { it?.copy(name = text, nameMissing = false) }
+    fun setName(text: String) = editor.update { it?.copy(name = text.take(MAX_NAME_LENGTH), nameMissing = false) }
 
     fun setColor(color: CategoryColor) = editor.update { it?.copy(color = color) }
 
@@ -69,5 +70,10 @@ class CategoriesViewModel(private val categories: CategoryRepository) : ViewMode
         val id = editor.value?.id ?: return
         editor.value = null
         viewModelScope.launch { categories.delete(id) }
+    }
+
+    private companion object {
+        // Long enough for "Trabalho", short enough to stay one pill in the sheet.
+        const val MAX_NAME_LENGTH = 30
     }
 }

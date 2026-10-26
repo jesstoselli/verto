@@ -1,12 +1,13 @@
 package com.verto.ui.tasks
 
+import androidx.room.execSQL
+import androidx.room.useWriterConnection
 import com.verto.data.repository.StepDraft
 import com.verto.data.repository.TaskDraft
+import com.verto.domain.model.CategoryColor
 import com.verto.domain.model.InboxSource
 import com.verto.domain.model.InboxState
 import com.verto.domain.model.ReminderPeriod
-import androidx.room.execSQL
-import androidx.room.useWriterConnection
 import com.verto.ui.ViewModelTest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -411,7 +412,7 @@ class TaskSheetViewModelTest : ViewModelTest() {
 
     @Test
     fun category_savesWithTheTask_andTappingAgainClearsIt() = runTest {
-        val work = graph.categories.save(null, "Trabalho", com.verto.domain.model.CategoryColor.Violet)
+        val work = graph.categories.save(null, "Trabalho", CategoryColor.Violet)
         val vm = viewModel(TaskSheetArgs(initialDate = day))
         assertEquals(listOf("Trabalho"), vm.state.first { it.categories.isNotEmpty() }.categories.map { it.name })
         vm.setTitle("Relatório")
@@ -430,12 +431,26 @@ class TaskSheetViewModelTest : ViewModelTest() {
 
     @Test
     fun editing_loadsTheCategory() = runTest {
-        val work = graph.categories.save(null, "Trabalho", com.verto.domain.model.CategoryColor.Violet)
+        val work = graph.categories.save(null, "Trabalho", CategoryColor.Violet)
         val id = graph.tasks.save(TaskDraft(null, "Relatório", dueDate = day, categoryId = work))
 
         val vm = viewModel(TaskSheetArgs(taskId = id, initialDate = null))
 
         assertEquals(work, vm.state.first { it.title.isNotEmpty() }.categoryId)
+    }
+
+    @Test
+    fun deletedCategory_isDroppedOnTheNextSave() = runTest {
+        val work = graph.categories.save(null, "Trabalho", CategoryColor.Violet)
+        val id = graph.tasks.save(TaskDraft(null, "Relatório", dueDate = day, categoryId = work))
+        graph.categories.delete(work)
+
+        val vm = viewModel(TaskSheetArgs(taskId = id, initialDate = null))
+        vm.state.first { it.title.isNotEmpty() }
+        vm.save()
+
+        vm.state.first { it.saved }
+        assertNull(graph.tasks.draftFor(id)!!.categoryId)
     }
 
     @Test

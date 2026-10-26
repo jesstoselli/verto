@@ -76,7 +76,7 @@ class TaskSheetViewModel(
     private val tasks: TaskRepository,
     private val series: SeriesRepository,
     private val inbox: InboxRepository,
-    categories: CategoryRepository,
+    private val categories: CategoryRepository,
     settings: SettingsSource,
     private val permission: NotificationPermission,
     private val reminders: ReminderScheduler,
@@ -237,7 +237,8 @@ class TaskSheetViewModel(
                     dueDate = current.dates.minOrNull(),
                     urgent = current.urgent,
                     reminders = current.reminders,
-                    categoryId = current.categoryId,
+                    // A category deleted elsewhere has no pill to clear it with, so it is dropped here.
+                    categoryId = current.categoryId?.takeIf { categories.isLive(it) },
                     steps = steps,
                     seriesId = seriesId,
                 )

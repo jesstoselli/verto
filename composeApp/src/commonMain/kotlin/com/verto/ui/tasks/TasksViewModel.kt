@@ -9,8 +9,8 @@ import com.verto.data.reminders.ReminderScheduler
 import com.verto.data.repository.CategoryRepository
 import com.verto.data.repository.TaskRepository
 import com.verto.domain.SettingsSource
-import com.verto.domain.rules.LogicalDay
 import com.verto.domain.model.CategoryColor
+import com.verto.domain.rules.LogicalDay
 import com.verto.domain.rules.TaskList
 import com.verto.domain.rules.TaskListRules
 import com.verto.ui.common.Ticker

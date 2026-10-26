@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.verto.data.ZoneProvider
 import com.verto.data.repository.StepDraft
 import com.verto.data.repository.TaskDraft
+import com.verto.domain.model.CategoryColor
 import com.verto.ui.TestZone
 import com.verto.ui.ViewModelTest
 import com.verto.ui.uiAt
@@ -235,9 +236,9 @@ class TasksViewModelTest : ViewModelTest() {
 
     @Test
     fun categoryColours_followTheCategories() = runTest {
-        val work = graph.categories.save(null, "Trabalho", com.verto.domain.model.CategoryColor.Violet)
+        val work = graph.categories.save(null, "Trabalho", CategoryColor.Violet)
         val vm = viewModel()
-        assertEquals(com.verto.domain.model.CategoryColor.Violet, vm.state.first { work in it.categoryColors }.categoryColors[work])
+        assertEquals(CategoryColor.Violet, vm.state.first { work in it.categoryColors }.categoryColors[work])
 
         graph.categories.delete(work)
 

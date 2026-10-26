@@ -24,9 +24,16 @@ class CategoryRepository(
         require(name.isNotBlank()) { "A category needs a name" }
         val categoryId = id ?: ids.newId()
         val nowMs = clock.now().toEpochMilliseconds()
-        store.write { put(CategoryEntity(categoryId, name.trim(), color.wire, nowMs, null)) }
+        store.write {
+            // A colour from a newer build reads as its fallback here; a rename must not overwrite it with that fallback.
+            val stored = id?.let { categoryDao.get(it)?.color }
+            val wire = if (stored != null && CategoryColor.fromWire(stored) == color) stored else color.wire
+            put(CategoryEntity(categoryId, name.trim(), wire, nowMs, null))
+        }
         return categoryId
     }
+
+    suspend fun isLive(id: String): Boolean = categoryDao.get(id)?.let { it.deletedAt == null } ?: false
 
     // Tasks keep the id: a deleted category simply stops resolving, so they show as uncategorised.
     suspend fun delete(id: String) {

@@ -68,8 +68,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.LocalDate
 import org.koin.compose.viewmodel.koinViewModel
-import com.verto.ui.theme.uncategorisedColor
+import com.verto.ui.theme.isDarkSurface
 import com.verto.ui.theme.swatch
+import com.verto.ui.theme.uncategorisedColor
 import com.verto.ui.common.FoldedSurface
 
 /** One emitted LazyColumn row; [section] lets the scroll position name the day at the top. */
@@ -125,7 +126,8 @@ private fun dayRows(list: TaskList, reorder: ReorderState): List<DayRow> = build
 fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val neutral = uncategorisedColor()
-    val accentOf: (TaskItem) -> Color = { item -> item.task.categoryId?.let { state.categoryColors[it] }?.swatch() ?: neutral }
+    val dark = isDarkSurface()
+    val accentOf: (TaskItem) -> Color = { item -> item.task.categoryId?.let { state.categoryColors[it] }?.swatch(dark) ?: neutral }
     LifecycleResumeEffect(viewModel) {
         viewModel.onResume()
         onPauseOrDispose { }

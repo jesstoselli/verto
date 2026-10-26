@@ -35,7 +35,8 @@ class CategoriesViewModelTest : ViewModelTest() {
 
         vm.save()
 
-        assertTrue(vm.state.first { it.editor?.nameMissing == true }.editor!!.nameMissing)
+        val editor = vm.state.first { it.editor != null }.editor!!
+        assertTrue(editor.nameMissing)
         assertTrue(graph.categories.observeCategories().first().isEmpty())
     }
 
@@ -68,5 +69,27 @@ class CategoriesViewModelTest : ViewModelTest() {
 
         val state = vm.state.first { it.categories.isEmpty() }
         assertNull(state.editor)
+    }
+
+    @Test
+    fun name_isCappedAt30Characters() = runTest {
+        val vm = viewModel()
+        vm.startNew()
+
+        vm.setName("a".repeat(40))
+
+        assertEquals(30, vm.state.first { it.editor != null }.editor!!.name.length)
+    }
+
+    @Test
+    fun deleteConfirmation_namesTheSavedCategory_notTheHalfTypedRename() = runTest {
+        graph.categories.save(null, "Casa", CategoryColor.Lagoon)
+        val vm = viewModel()
+        vm.edit(vm.state.first { it.categories.isNotEmpty() }.categories.single())
+        vm.setName("Cas")
+
+        vm.askDelete()
+
+        assertEquals("Casa", vm.state.first { it.editor?.confirmingDelete == true }.editor!!.originalName)
     }
 }

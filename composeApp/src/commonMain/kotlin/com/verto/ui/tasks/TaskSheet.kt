@@ -53,8 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.verto.ui.theme.UrgentCoral
 import com.verto.ui.theme.UrgentCoralLight
+import com.verto.ui.theme.accent
 import com.verto.ui.theme.fieldText
-import com.verto.ui.theme.swatch
 import com.verto.ui.common.ColorDot
 import com.verto.ui.common.FoldedSurface
 import com.verto.ui.common.VertoCheck
@@ -199,7 +199,7 @@ fun TaskSheet(
                                 label = category.name,
                                 selected = category.id == state.categoryId,
                                 onClick = { viewModel.toggleCategory(category.id) },
-                                leading = { ColorDot(category.color.swatch()) },
+                                leading = { ColorDot(category.color.accent()) },
                             )
                         }
                     }

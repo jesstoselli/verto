@@ -6,6 +6,7 @@ import com.verto.data.DailyUpkeep
 import com.verto.data.IdGenerator
 import com.verto.data.db.inMemoryVertoDatabase
 import com.verto.data.reminders.ReminderScheduler
+import com.verto.data.repository.CategoryRepository
 import com.verto.data.repository.GenerationGate
 import com.verto.data.repository.InboxRepository
 import com.verto.data.repository.SeriesRepository
@@ -61,7 +62,7 @@ class UiTestGraph(start: Instant = uiAt(15, 10)) {
     val store = LocalStore(db)
     val inbox = InboxRepository(store, clock, ids)
     val tasks = TaskRepository(store, clock, ids)
-    val categories = com.verto.data.repository.CategoryRepository(store, clock, ids)
+    val categories = CategoryRepository(store, clock, ids)
     /** How many times the reminders were asked to reschedule; a flow so a test can await it without sleeping. */
     val rescheduleCount = MutableStateFlow(0)
     val reschedules: Int get() = rescheduleCount.value

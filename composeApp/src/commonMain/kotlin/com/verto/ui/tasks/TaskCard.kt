@@ -41,7 +41,6 @@ import com.verto.ui.common.FoldedSurface
 import com.verto.ui.common.VertoCheck
 import com.verto.ui.theme.OnUrgentCoral
 import com.verto.ui.theme.OnUrgentCoralLight
-import com.verto.ui.theme.TaskAccent
 import com.verto.ui.theme.UrgentCoral
 import com.verto.ui.theme.UrgentCoralLight
 
@@ -75,7 +74,7 @@ fun TaskCard(
     handleModifier: Modifier,
     modifier: Modifier = Modifier,
     /** The category's colour, or the neutral one: drawn on the fold and the progress stripe. */
-    accent: Color = TaskAccent,
+    accent: Color,
 ) {
     val task = item.task
     val done = task.doneAt != null
@@ -203,7 +202,7 @@ private fun ProgressStripe(progress: Float, muted: Boolean, accent: Color) {
             .width(6.dp)
             .fillMaxHeight()
             // A faint wash of the category colour, so a task with nothing done still shows which one it is.
-            .background(accent.copy(alpha = 0.28f)),
+            .background(accent.copy(alpha = 0.15f)),
     ) {
         if (progress > 0f) {
             Box(

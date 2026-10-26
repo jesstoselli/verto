@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
@@ -27,8 +28,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.verto.domain.model.CategoryColor
@@ -38,9 +41,10 @@ import com.verto.ui.common.FoldedSurface
 import com.verto.ui.common.Hint
 import com.verto.ui.common.VertoLineField
 import com.verto.ui.common.VertoSecondaryButton
+import com.verto.ui.theme.accent
+import com.verto.ui.theme.contentOn
 import com.verto.ui.theme.fieldText
 import com.verto.ui.theme.label
-import com.verto.ui.theme.swatch
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -56,11 +60,12 @@ fun CategoriesSection(viewModel: CategoriesViewModel = koinViewModel()) {
                 Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .clickable(role = Role.Button, onClickLabel = "Editar ${category.name}") { viewModel.edit(category) },
+                    .clickable(role = Role.Button, onClickLabel = "Editar ${category.name}") { viewModel.edit(category) }
+                    .semantics { stateDescription = category.color.label() },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ColorDot(category.color.swatch())
+                ColorDot(category.color.accent())
                 Text(category.name, style = MaterialTheme.typography.bodyLarge)
             }
         }
@@ -71,7 +76,7 @@ fun CategoriesSection(viewModel: CategoriesViewModel = koinViewModel()) {
         if (editor.confirmingDelete) {
             AlertDialog(
                 onDismissRequest = viewModel::cancelDelete,
-                title = { Text("Apagar \"${editor.name}\"?") },
+                title = { Text("Apagar \"${editor.originalName}\"?") },
                 text = { Text("As tarefas dessa categoria ficam sem categoria. Nada é apagado.") },
                 confirmButton = {
                     TextButton(
@@ -119,7 +124,11 @@ private fun CategoryEditorDialog(
                     isError = editor.nameMissing,
                     supportingText = if (editor.nameMissing) "Dá um nome pra categoria." else null,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowRow(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     CategoryColor.entries.forEach { color ->
                         Swatch(color, selected = color == editor.color) { onColor(color) }
                     }
@@ -139,16 +148,18 @@ private fun CategoryEditorDialog(
 
 @Composable
 private fun Swatch(color: CategoryColor, selected: Boolean, onClick: () -> Unit) {
+    val fill = color.accent()
     FoldedSurface(
         modifier = Modifier
             .size(48.dp)
             .semantics {
                 contentDescription = color.label()
+                role = Role.RadioButton
                 this.selected = selected
             },
         foldColor = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
         foldSize = if (selected) 10.dp else 0.dp,
-        color = color.swatch(),
+        color = fill,
         cornerRadius = 6.dp,
         border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface) else null,
         onClick = onClick,
@@ -156,7 +167,7 @@ private fun Swatch(color: CategoryColor, selected: Boolean, onClick: () -> Unit)
     ) {
         if (selected) {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = Color(0xFF1A1231), modifier = Modifier.size(22.dp))
+                Icon(Icons.Filled.Check, contentDescription = null, tint = contentOn(fill), modifier = Modifier.size(22.dp))
             }
         }
     }

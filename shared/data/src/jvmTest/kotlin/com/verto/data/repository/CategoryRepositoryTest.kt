@@ -61,4 +61,26 @@ class CategoryRepositoryTest {
         // The task keeps the id; with no live category behind it, it shows as uncategorised.
         assertEquals(id, graph.tasks.draftFor(task)!!.categoryId)
     }
+
+    @Test
+    fun rename_keepsAColourThisBuildDoesNotKnow() = runTest {
+        val id = categories.save(null, "Trabalho", CategoryColor.Lagoon)
+        graph.db.categoryDao().upsert(graph.db.categoryDao().get(id)!!.copy(color = "amber"))
+
+        categories.save(id, "Escritório", CategoryColor.fromWire("amber"))
+
+        val row = graph.db.categoryDao().get(id)!!
+        assertEquals("Escritório", row.name)
+        assertEquals("amber", row.color)
+    }
+
+    @Test
+    fun recolour_replacesAnUnknownColour() = runTest {
+        val id = categories.save(null, "Trabalho", CategoryColor.Lagoon)
+        graph.db.categoryDao().upsert(graph.db.categoryDao().get(id)!!.copy(color = "amber"))
+
+        categories.save(id, "Trabalho", CategoryColor.Violet)
+
+        assertEquals("violet", graph.db.categoryDao().get(id)!!.color)
+    }
 }
