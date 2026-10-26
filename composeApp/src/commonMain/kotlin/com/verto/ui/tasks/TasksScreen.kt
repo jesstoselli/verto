@@ -387,17 +387,22 @@ private fun TabButton(
             )
             if (badge > 0) {
                 val coral = coralColors()
-                Text(
-                    "$badge",
-                    modifier = Modifier
+                // A Box, not padding on the Text: a min size on Text leaves the digit in its top-left corner.
+                Box(
+                    Modifier
                         .defaultMinSize(minWidth = 24.dp, minHeight = 24.dp)
-                        .clickable(onClickLabel = "$badge atrasadas, ir até elas", onClick = onBadgeClick)
                         .background(coral.coral.copy(alpha = 0.18f), MaterialTheme.shapes.extraSmall)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    color = coral.coral,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                        .clickable(onClickLabel = "$badge atrasadas, ir até elas", onClick = onBadgeClick)
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "$badge",
+                        color = coral.coral,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
         Box(Modifier.fillMaxWidth().height(3.dp).background(if (selected) colors.primary else Color.Transparent))
