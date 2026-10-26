@@ -3,9 +3,11 @@ package com.verto.ui.tasks
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
@@ -51,6 +54,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -195,46 +199,51 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
         sheetOpen = true
     }
 
-    val dayLabel = when {
-        topDate == null || today == null -> "Hoje"
-        topDate == today -> "Hoje"
-        else -> dayHeader(topDate!!, today).name
-    }
-
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 16.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 12.dp, bottom = 6.dp),
             ) {
-                TabButton(
-                    label = dayLabel,
-                    selected = state.tab == TasksTab.Days,
-                    badge = list?.overdueCount ?: 0,
-                    onClick = {
-                        if (state.tab == TasksTab.Days) {
-                            scope.launch { scrollDaysToToday(animated = true) }
-                        } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Tarefas", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+                    if (state.tab == TasksTab.Days && topDate != null && today != null && topDate != today) {
+                        Text(
+                            "Hoje",
+                            modifier = Modifier
+                                .clickable { scope.launch { scrollDaysToToday(animated = true) } }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Ajustes")
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TabButton(
+                        label = "Planos",
+                        selected = state.tab == TasksTab.Days,
+                        badge = list?.overdueCount ?: 0,
+                        onClick = { viewModel.selectTab(TasksTab.Days) },
+                        onBadgeClick = {
                             viewModel.selectTab(TasksTab.Days)
-                        }
-                    },
-                    onBadgeClick = {
-                        viewModel.selectTab(TasksTab.Days)
-                        scope.launch { daysState.animateScrollToItem(0) }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                TabButton(
-                    label = "Sem pressa",
-                    selected = state.tab == TasksTab.Someday,
-                    badge = 0,
-                    onClick = { viewModel.selectTab(TasksTab.Someday) },
-                    onBadgeClick = {},
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Ajustes")
+                            scope.launch { daysState.animateScrollToItem(0) }
+                        },
+                    )
+                    TabButton(
+                        label = "Sem pressa",
+                        selected = state.tab == TasksTab.Someday,
+                        badge = 0,
+                        onClick = { viewModel.selectTab(TasksTab.Someday) },
+                        onBadgeClick = {},
+                    )
                 }
             }
             when (state.tab) {
@@ -357,50 +366,41 @@ private fun TabButton(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    FoldedSurface(
-        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp),
-        color = if (selected) colors.primary.copy(alpha = 0.14f) else Color.Transparent,
-        foldColor = if (selected) colors.primary else Color.Transparent,
-        foldSize = if (selected) 9.dp else 0.dp,
-        cornerRadius = 3.dp,
-        onClick = onClick,
-        onClickLabel = label,
+    Column(
+        modifier = modifier
+            .width(IntrinsicSize.Max)
+            .defaultMinSize(minHeight = 44.dp)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+        verticalArrangement = Arrangement.Bottom,
     ) {
-        Column(Modifier.fillMaxWidth()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    label,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) colors.onSurface else colors.onSurfaceVariant,
-                    maxLines = 1,
-                )
-                if (badge > 0) {
-                    val coral = coralColors()
-                    Text(
-                        "$badge",
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 28.dp, minHeight = 28.dp)
-                            .clickable(onClickLabel = "$badge atrasadas, ir até elas", onClick = onBadgeClick)
-                            .background(coral.coral.copy(alpha = 0.18f), MaterialTheme.shapes.extraSmall)
-                            .padding(horizontal = 7.dp, vertical = 4.dp),
-                        color = coral.coral,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-            Box(
-                Modifier.fillMaxWidth().height(if (selected) 3.dp else 1.dp).background(
-                    if (selected) colors.primary else colors.outlineVariant,
-                ),
+        Row(
+            Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                maxLines = 1,
             )
+            if (badge > 0) {
+                val coral = coralColors()
+                Text(
+                    "$badge",
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 24.dp, minHeight = 24.dp)
+                        .clickable(onClickLabel = "$badge atrasadas, ir até elas", onClick = onBadgeClick)
+                        .background(coral.coral.copy(alpha = 0.18f), MaterialTheme.shapes.extraSmall)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    color = coral.coral,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
+        Box(Modifier.fillMaxWidth().height(3.dp).background(if (selected) colors.primary else Color.Transparent))
     }
 }
 
