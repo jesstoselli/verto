@@ -40,6 +40,13 @@ class PrefsSettingsStore(context: Context) : SettingsStore {
             .apply()
     }
 
+    /** True only the first time: the hint about turning notifications on is shown once, ever. */
+    fun claimNotificationHint(): Boolean {
+        if (prefs.getBoolean(NOTIFICATION_HINT_SHOWN, false)) return false
+        prefs.edit().putBoolean(NOTIFICATION_HINT_SHOWN, true).apply()
+        return true
+    }
+
     private companion object {
         const val DAY_STARTS_AT = "day_starts_at"
         const val LEGACY_ABSENCE_DAYS = "absence_days"
@@ -48,5 +55,6 @@ class PrefsSettingsStore(context: Context) : SettingsStore {
         const val REMINDER_MORNING = "reminder_morning"
         const val REMINDER_AFTERNOON = "reminder_afternoon"
         const val REMINDER_EVENING = "reminder_evening"
+        const val NOTIFICATION_HINT_SHOWN = "notification_hint_shown"
     }
 }

@@ -38,7 +38,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
-/** Expects a VertoDatabase, a TokenStore, a SettingsStore, a ReminderScheduler and an HttpClient from the platform module (androidApp). */
+/** Expects a VertoDatabase, a TokenStore, a SettingsStore, a ReminderScheduler, a NotificationPermission and an HttpClient from the platform module (androidApp). */
 val vertoModule = module {
     single { SettingsRepository(get()) }
     single<SettingsSource> { get<SettingsRepository>() }
@@ -75,6 +75,6 @@ val vertoModule = module {
     viewModelOf(::AccountViewModel)
     viewModelOf(::InboxViewModel)
     viewModelOf(::TasksViewModel)
-    viewModel { (args: TaskSheetArgs, today: LocalDate) -> TaskSheetViewModel(args, today, get(), get(), get()) }
+    viewModel { (args: TaskSheetArgs, today: LocalDate) -> TaskSheetViewModel(args, today, get(), get(), get(), get(), get(), get()) }
     viewModelOf(::SettingsViewModel)
 }

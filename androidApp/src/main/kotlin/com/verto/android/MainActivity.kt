@@ -1,26 +1,53 @@
 package com.verto.android
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
 import com.verto.data.sync.SyncScheduler
 import com.verto.ui.App
+import com.verto.ui.tasks.LocalNotificationPermissionRequester
+import com.verto.ui.tasks.NotificationPermissionRequester
 import org.koin.android.ext.android.inject
 
 class MainActivity : ComponentActivity() {
 
     private val scheduler: SyncScheduler by inject()
 
+    // Registered on the activity, not inside the sheet: the sheet closes on save, before she answers.
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        // A toast, because the sheet that asked is already gone and the task is saved either way.
+        if (!granted && PrefsSettingsStore(this).claimNotificationHint()) {
+            Toast.makeText(this, NOTIFICATION_HINT, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private val notificationRequester = NotificationPermissionRequester {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { App() }
+        setContent {
+            CompositionLocalProvider(LocalNotificationPermissionRequester provides notificationRequester) { App() }
+        }
     }
 
     // Opening the app (or coming back to it) is when fresh data matters most.
     override fun onStart() {
         super.onStart()
         scheduler.syncNow()
+    }
+
+    private companion object {
+        const val NOTIFICATION_HINT = "Pra receber lembretes, libera as notificações do Verto nos ajustes do Android."
     }
 }

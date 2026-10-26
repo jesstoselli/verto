@@ -82,7 +82,16 @@ fun TaskSheet(
     var confirmingDiscard by remember { mutableStateOf(false) }
     val needsConfirmation by rememberUpdatedState(state.isEdit && state.dirty)
 
-    LaunchedEffect(state.saved, state.deleted) { if (state.saved || state.deleted) onClose() }
+    val permissionRequester = LocalNotificationPermissionRequester.current
+    LaunchedEffect(state.saved, state.deleted) {
+        if (!state.saved && !state.deleted) return@LaunchedEffect
+        // Asked here rather than from its own effect: closing the sheet would otherwise cancel it first.
+        if (state.askNotificationPermission) {
+            viewModel.notificationPermissionAsked()
+            permissionRequester.request()
+        }
+        onClose()
+    }
 
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
@@ -181,6 +190,20 @@ fun TaskSheet(
                 }
 
                 UrgentRow(urgent = state.urgent, onToggle = viewModel::toggleUrgent)
+
+                if (state.dates.isNotEmpty()) {
+                    SectionLabel("Me lembrar")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.reminderTimes.forEach { (period, time) ->
+                            VertoChoice(
+                                label = reminderName(period),
+                                detail = reminderClock(time),
+                                selected = period in state.reminders,
+                                onClick = { viewModel.toggleReminder(period) },
+                            )
+                        }
+                    }
+                }
 
                 SectionLabel("Passos, se ajudar")
                 StepFields(

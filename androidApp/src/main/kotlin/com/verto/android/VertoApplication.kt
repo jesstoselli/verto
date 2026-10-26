@@ -9,6 +9,7 @@ import com.verto.data.repository.LegacyTaskMigration
 import com.verto.data.settings.SettingsStore
 import com.verto.data.sync.SyncScheduler
 import com.verto.ui.di.vertoModule
+import com.verto.ui.tasks.NotificationPermission
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.runBlocking
 import com.verto.data.reminders.NoReminders
@@ -28,6 +29,7 @@ class VertoApplication : Application() {
                     single<TokenStore> { PrefsTokenStore(androidContext()) }
                     single<SettingsStore> { PrefsSettingsStore(androidContext()) }
                     single<ReminderScheduler> { NoReminders }
+                    single<NotificationPermission> { AndroidNotificationPermission(androidContext()) }
                     single { vertoHttpClient(OkHttp.create()) }
                 },
                 vertoModule,

@@ -4,6 +4,7 @@ import com.verto.data.repository.StepDraft
 import com.verto.data.repository.TaskDraft
 import com.verto.domain.model.InboxSource
 import com.verto.domain.model.InboxState
+import com.verto.domain.model.ReminderPeriod
 import androidx.room.execSQL
 import androidx.room.useWriterConnection
 import com.verto.ui.ViewModelTest
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -26,8 +28,16 @@ class TaskSheetViewModelTest : ViewModelTest() {
 
     private fun oct(day: Int) = LocalDate(2026, 10, day)
 
-    private fun viewModel(args: TaskSheetArgs) =
-        track(TaskSheetViewModel(args, today, graph.tasks, graph.series, graph.inbox))
+    private var notificationsAllowed = true
+
+    private fun viewModel(args: TaskSheetArgs) = track(
+        TaskSheetViewModel(
+            args, today, graph.tasks, graph.series, graph.inbox,
+            settings = graph.settings,
+            permission = { notificationsAllowed },
+            reminders = graph.scheduler,
+        ),
+    )
 
     private suspend fun gymSeries(vararg days: DayOfWeek): String = graph.series.createSeries(
         TaskDraft(null, "Academia", steps = listOf(StepDraft(null, "alongar"))),
@@ -393,5 +403,110 @@ class TaskSheetViewModelTest : ViewModelTest() {
         assertEquals(id, occurrences.first().id)
         assertEquals(stretch, graph.tasks.draftFor(id)!!.steps.first().id)
         assertTrue(graph.tasks.observeAllSteps().first().single { it.id == stretch }.doneAt != null)
+    }
+
+    @Test
+    fun reminders_saveWithTheTask() = runTest {
+        val vm = viewModel(TaskSheetArgs(initialDate = day))
+        vm.setTitle("Tomar remédio")
+        vm.toggleReminder(ReminderPeriod.Morning)
+        vm.toggleReminder(ReminderPeriod.Evening)
+        vm.toggleReminder(ReminderPeriod.Afternoon)
+        vm.toggleReminder(ReminderPeriod.Afternoon)
+
+        vm.save()
+
+        vm.state.first { it.saved }
+        val id = graph.tasks.observeTasks().first().single().id
+        assertEquals(setOf(ReminderPeriod.Morning, ReminderPeriod.Evening), graph.tasks.draftFor(id)!!.reminders)
+        assertEquals(1, graph.reschedules)
+
+        val reopened = viewModel(TaskSheetArgs(taskId = id, initialDate = null))
+        assertEquals(setOf(ReminderPeriod.Morning, ReminderPeriod.Evening), reopened.state.first { it.title.isNotEmpty() }.reminders)
+    }
+
+    @Test
+    fun reminderTimes_comeFromSettings() = runTest {
+        graph.settings.update { it.copy(morningAt = LocalTime(7, 30)) }
+        val vm = viewModel(TaskSheetArgs(initialDate = day))
+
+        assertEquals(LocalTime(7, 30), vm.state.value.reminderTimes[ReminderPeriod.Morning])
+        assertEquals("Manhã 7:30", reminderLabel(ReminderPeriod.Morning, LocalTime(7, 30)))
+        assertEquals("Tarde 14:00", reminderLabel(ReminderPeriod.Afternoon, LocalTime(14, 0)))
+        assertEquals("Noite 19:05", reminderLabel(ReminderPeriod.Evening, LocalTime(19, 5)))
+    }
+
+    @Test
+    fun noDate_clearsReminders() = runTest {
+        val vm = viewModel(TaskSheetArgs(initialDate = today))
+        vm.toggleReminder(ReminderPeriod.Morning)
+
+        vm.setNoDate()
+
+        assertEquals(emptySet<ReminderPeriod>(), vm.state.value.reminders)
+    }
+
+    @Test
+    fun seriesEdit_carriesReminders() = runTest {
+        val seriesId = gymSeries(DayOfWeek.FRIDAY, DayOfWeek.MONDAY)
+        val vm = viewModel(TaskSheetArgs(taskId = occurrence(seriesId, oct(16)), initialDate = null))
+        vm.state.first { it.title.isNotEmpty() }
+        vm.toggleReminder(ReminderPeriod.Afternoon)
+
+        vm.save()
+
+        vm.state.first { it.saved }
+        val all = graph.tasks.observeTasks().first()
+        assertEquals(setOf(ReminderPeriod.Afternoon), all.single { it.id == seriesId }.reminders)
+        val occurrences = all.filter { it.seriesId == seriesId && !it.isSeries }
+        assertTrue(occurrences.isNotEmpty())
+        assertTrue(occurrences.all { it.reminders == setOf(ReminderPeriod.Afternoon) })
+    }
+
+    @Test
+    fun copies_carryReminders() = runTest {
+        val vm = viewModel(TaskSheetArgs(initialDate = today))
+        vm.setTitle("Regar as plantas")
+        vm.toggleDate(oct(17))
+        vm.toggleReminder(ReminderPeriod.Evening)
+
+        vm.save()
+
+        vm.state.first { it.saved }
+        val copies = visible()
+        assertEquals(2, copies.size)
+        assertTrue(copies.all { it.reminders == setOf(ReminderPeriod.Evening) })
+    }
+
+    @Test
+    fun saveWithReminders_withoutPermission_asksOnce() = runTest {
+        notificationsAllowed = false
+        val vm = viewModel(TaskSheetArgs(initialDate = day))
+        vm.setTitle("Tomar remédio")
+        vm.toggleReminder(ReminderPeriod.Morning)
+
+        vm.save()
+
+        val saved = vm.state.first { it.saved }
+        assertTrue(saved.askNotificationPermission)
+
+        vm.notificationPermissionAsked()
+        assertFalse(vm.state.value.askNotificationPermission)
+    }
+
+    @Test
+    fun saveWithoutReminders_orWithPermission_doesNotAsk() = runTest {
+        notificationsAllowed = false
+        val plain = viewModel(TaskSheetArgs(initialDate = day))
+        plain.setTitle("Lavar roupa")
+        plain.save()
+        assertFalse(plain.state.first { it.saved }.askNotificationPermission)
+
+        notificationsAllowed = true
+        val allowed = viewModel(TaskSheetArgs(initialDate = day))
+        allowed.setTitle("Tomar remédio")
+        allowed.toggleReminder(ReminderPeriod.Morning)
+        allowed.save()
+        assertFalse(allowed.state.first { it.saved }.askNotificationPermission)
     }
 }

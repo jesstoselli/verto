@@ -2,12 +2,15 @@ package com.verto.ui.tasks
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.verto.data.reminders.ReminderScheduler
 import com.verto.data.repository.InboxRepository
 import com.verto.data.repository.SeriesRepository
 import com.verto.data.repository.StepDraft
 import com.verto.data.repository.TaskDraft
 import com.verto.data.repository.TaskRepository
+import com.verto.domain.SettingsSource
 import com.verto.domain.model.InboxState
+import com.verto.domain.model.ReminderPeriod
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +19,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.plus
 
 data class TaskSheetArgs(
@@ -31,6 +35,9 @@ data class TaskSheetState(
     /** Empty means "Sem data". */
     val dates: Set<LocalDate>,
     val urgent: Boolean,
+    val reminders: Set<ReminderPeriod> = emptySet(),
+    /** Read once when the sheet opens; Ajustes cannot change while the sheet covers the screen. */
+    val reminderTimes: Map<ReminderPeriod, LocalTime> = emptyMap(),
     val steps: List<String>,
     val isEdit: Boolean,
     val dirty: Boolean,
@@ -42,7 +49,20 @@ data class TaskSheetState(
     /** Editing an occurrence of a series that still repeats. */
     val isSeries: Boolean = false,
     val confirmDelete: Boolean = false,
+    /** Set by a save with reminders while notifications are off; the host shows the system dialog. */
+    val askNotificationPermission: Boolean = false,
 )
+
+fun reminderName(period: ReminderPeriod): String = when (period) {
+    ReminderPeriod.Morning -> "Manhã"
+    ReminderPeriod.Afternoon -> "Tarde"
+    ReminderPeriod.Evening -> "Noite"
+}
+
+/** "9:00": the hour unpadded, as people write it. */
+fun reminderClock(time: LocalTime): String = "${time.hour}:${time.minute.toString().padStart(2, '0')}"
+
+fun reminderLabel(period: ReminderPeriod, time: LocalTime): String = "${reminderName(period)} ${reminderClock(time)}"
 
 /** [today] is the logical day the sheet opened on; series start, stop and regenerate from it. */
 class TaskSheetViewModel(
@@ -51,6 +71,9 @@ class TaskSheetViewModel(
     private val tasks: TaskRepository,
     private val series: SeriesRepository,
     private val inbox: InboxRepository,
+    settings: SettingsSource,
+    private val permission: NotificationPermission,
+    private val reminders: ReminderScheduler,
 ) : ViewModel() {
 
     // Kept beside the visible titles so a stored step keeps its id through edits and reordering.
@@ -71,6 +94,7 @@ class TaskSheetViewModel(
             notes = "",
             dates = setOfNotNull(args.initialDate),
             urgent = false,
+            reminderTimes = settings.current().let { s -> ReminderPeriod.entries.associateWith(s::timeOf) },
             steps = emptyList(),
             isEdit = args.taskId != null,
             dirty = false,
@@ -107,6 +131,7 @@ class TaskSheetViewModel(
                             weekly = repeating,
                             isSeries = repeating,
                             urgent = draft.urgent,
+                            reminders = draft.reminders,
                             steps = draft.steps.map { step -> step.title },
                             dirty = false,
                         )
@@ -134,7 +159,8 @@ class TaskSheetViewModel(
     /** At most one date from the picker at a time: a new pick replaces the previous one. */
     fun pickDate(date: LocalDate) = change { s -> s.copy(dates = s.dates.filter { it in week }.toSet() + date) }
 
-    fun setNoDate() = change { it.copy(dates = emptySet(), weekly = false) }
+    /** Reminders fire on the task's day, so an undated task cannot keep any. */
+    fun setNoDate() = change { it.copy(dates = emptySet(), weekly = false, reminders = emptySet()) }
 
     /**
      * Turning it off on an occurrence keeps only that occurrence's own day: the other pills only stood for
@@ -151,6 +177,12 @@ class TaskSheetViewModel(
     }
 
     fun toggleUrgent() = change { it.copy(urgent = !it.urgent) }
+
+    fun toggleReminder(period: ReminderPeriod) = change { s ->
+        s.copy(reminders = if (period in s.reminders) s.reminders - period else s.reminders + period)
+    }
+
+    fun notificationPermissionAsked() = _state.update { it.copy(askNotificationPermission = false) }
 
     fun setStep(index: Int, text: String) = change { s ->
         if (index !in s.steps.indices) s else s.copy(steps = s.steps.toMutableList().also { it[index] = text })
@@ -193,12 +225,16 @@ class TaskSheetViewModel(
                     notes = current.notes,
                     dueDate = current.dates.minOrNull(),
                     urgent = current.urgent,
+                    reminders = current.reminders,
                     steps = steps,
                     seriesId = seriesId,
                 )
                 route(current, draft)
                 args.fromInboxId?.let { inbox.setState(it, InboxState.Processed) }
-                _state.update { it.copy(saved = true) }
+                // Alarms follow the saved rows right away instead of waiting for the next sync or app start.
+                reminders.reschedule()
+                val ask = current.reminders.isNotEmpty() && !permission.granted()
+                _state.update { it.copy(saved = true, askNotificationPermission = ask) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

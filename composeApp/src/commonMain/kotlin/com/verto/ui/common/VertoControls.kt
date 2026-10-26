@@ -125,7 +125,10 @@ fun VertoChoice(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Secondary text after the label, set smaller, like the time on a reminder pill. */
+    detail: String? = null,
 ) {
+    val textColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     FoldedSurface(
         modifier = modifier.defaultMinSize(minHeight = 48.dp),
         foldColor = if (selected) MaterialTheme.colorScheme.secondary else Color.Transparent,
@@ -134,14 +137,15 @@ fun VertoChoice(
         cornerRadius = 4.dp,
         border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant),
         onClick = onClick,
-        onClickLabel = label,
+        onClickLabel = if (detail == null) label else "$label $detail",
     ) {
-        Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = MaterialTheme.typography.labelLarge, color = textColor)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.labelSmall, color = textColor)
         }
     }
 }
