@@ -202,7 +202,8 @@ private fun ProgressStripe(progress: Float, muted: Boolean, accent: Color) {
         Modifier
             .width(6.dp)
             .fillMaxHeight()
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            // A faint wash of the category colour, so a task with nothing done still shows which one it is.
+            .background(accent.copy(alpha = 0.28f)),
     ) {
         if (progress > 0f) {
             Box(
