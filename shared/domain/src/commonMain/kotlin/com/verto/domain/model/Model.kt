@@ -30,8 +30,15 @@ data class Task(
     val seriesId: String? = null,
     /** Set on the series record itself, which is a template and never shows up as a task. */
     val repeat: Repeat? = null,
+    val reminders: Set<ReminderPeriod> = emptySet(),
 ) {
     val isSeries: Boolean get() = repeat != null
+}
+
+enum class ReminderPeriod(val wire: String) {
+    Morning("morning"),
+    Afternoon("afternoon"),
+    Evening("evening"),
 }
 
 data class Repeat(

@@ -1,0 +1,82 @@
+package com.verto.domain.rules
+
+import com.verto.domain.VertoSettings
+import com.verto.domain.model.ReminderPeriod
+import com.verto.domain.model.Task
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
+import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.todayIn
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
+
+data class ReminderSlot(
+    val taskId: String,
+    val date: LocalDate,
+    val period: ReminderPeriod,
+    val at: Instant,
+) {
+    /** Identity used to notify each (task, date, period) at most once. */
+    val key: String get() = "$taskId|$date|${period.wire}"
+}
+
+object ReminderRules {
+    /** Future slots in (now, now + horizon], sorted by `at`. */
+    fun upcoming(
+        tasks: List<Task>,
+        settings: VertoSettings,
+        now: Instant,
+        zone: TimeZone,
+        horizon: Duration = 24.hours,
+    ): List<ReminderSlot> {
+        val today = now.toLocalDateTime(zone).date
+        // A 24h horizon can only reach today and tomorrow in calendar terms.
+        val dates = listOf(today, today.plus(DatePeriod(days = 1)))
+        val limit = now + horizon
+        val slots = mutableListOf<ReminderSlot>()
+        for (task in tasks) {
+            if (task.doneAt != null || task.isSeries || task.reminders.isEmpty()) continue
+            val due = task.dueDate ?: continue
+            if (task.seriesId != null && due < today) continue
+            for (date in dates) {
+                if (!(due == date || (task.urgent && due < date))) continue
+                for (period in task.reminders) {
+                    val time = effectiveTime(settings.timeOf(period), settings) ?: continue
+                    val at = date.atTime(time).toInstant(zone)
+                    if (at > now && at <= limit) slots += ReminderSlot(task.id, date, period, at)
+                }
+            }
+        }
+        return slots.sortedBy { it.at }
+    }
+
+    /** Fire-time re-check: is this slot still owed? */
+    fun stillDue(task: Task?, date: LocalDate, period: ReminderPeriod, today: LocalDate): Boolean {
+        if (task == null || task.doneAt != null || task.isSeries) return false
+        if (period !in task.reminders) return false
+        val due = task.dueDate ?: return false
+        if (task.seriesId != null && due < today) return false
+        return due == date || (task.urgent && due < date)
+    }
+
+    /** The period time pushed to the end of quiet hours, or null when that end falls on another day. */
+    private fun effectiveTime(time: LocalTime, settings: VertoSettings): LocalTime? {
+        val start = settings.quietStart
+        val end = settings.quietEnd
+        if (start == end) return time
+        return if (start < end) {
+            if (time >= start && time < end) end else time
+        } else when {
+            time >= start -> null
+            time < end -> end
+            else -> time
+        }
+    }
+}
