@@ -12,7 +12,9 @@ import com.verto.ui.di.vertoModule
 import com.verto.ui.tasks.NotificationPermission
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.runBlocking
-import com.verto.data.reminders.NoReminders
+import com.verto.android.reminders.AlarmReminderScheduler
+import com.verto.android.reminders.ReminderNotifications
+import com.verto.data.reminders.ReminderActions
 import com.verto.data.reminders.ReminderScheduler
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
@@ -28,7 +30,9 @@ class VertoApplication : Application() {
                     single { vertoDatabase(androidContext()) }
                     single<TokenStore> { PrefsTokenStore(androidContext()) }
                     single<SettingsStore> { PrefsSettingsStore(androidContext()) }
-                    single<ReminderScheduler> { NoReminders }
+                    single { ReminderActions(get(), get()) }
+                    single { AlarmReminderScheduler(androidContext(), get(), get(), get()) }
+                    single<ReminderScheduler> { get<AlarmReminderScheduler>() }
                     single<NotificationPermission> { AndroidNotificationPermission(androidContext()) }
                     single { vertoHttpClient(OkHttp.create()) }
                 },
@@ -40,7 +44,9 @@ class VertoApplication : Application() {
         // A failure must not crash every launch: the flag stays unset, so the next launch tries again.
         runCatching { runBlocking { koin.get<LegacyTaskMigration>().run() } }
             .onFailure { Log.e(TAG, "Legacy task migration failed; retrying on next launch", it) }
+        ReminderNotifications.createChannel(this)
         koin.get<SyncScheduler>().start()
+        koin.get<ReminderScheduler>().reschedule()
         SyncWorker.schedule(this)
     }
 
