@@ -9,6 +9,7 @@ import com.verto.data.remote.TokenStore
 import com.verto.data.remote.VertoApi
 import com.verto.data.repository.InboxRepository
 import com.verto.data.repository.LegacyTaskMigration
+import com.verto.data.repository.ReminderRepository
 import com.verto.data.repository.SeriesRepository
 import com.verto.data.repository.TaskRepository
 import com.verto.data.repository.firstSyncGate
@@ -52,6 +53,7 @@ val vertoModule = module {
         firstSyncGate(signedIn = { tokens.load() != null }, store = get())
     }
     singleOf(::SeriesRepository)
+    singleOf(::ReminderRepository)
     single { VertoApi(get()) }
     single { AuthSession(get(), get()) }
     single { LegacyTaskMigration(get(), get(), get(), get()) }

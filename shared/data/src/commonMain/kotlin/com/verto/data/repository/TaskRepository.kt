@@ -3,6 +3,7 @@ package com.verto.data.repository
 import com.verto.data.IdGenerator
 import com.verto.data.sync.LocalStore
 import com.verto.data.toDomain
+import com.verto.data.toReminderPeriods
 import com.verto.domain.model.Step
 import com.verto.domain.model.Task
 import com.verto.domain.rules.TaskRules
@@ -35,6 +36,7 @@ class TaskRepository(
             notes = row.notes,
             dueDate = row.dueDate?.let { LocalDate.parse(it) },
             urgent = row.urgent,
+            reminders = row.reminders.toReminderPeriods(),
             steps = stepDao.forTask(id).map { StepDraft(it.id, it.title) },
             done = row.doneAt != null,
             seriesId = row.seriesId,

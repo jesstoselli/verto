@@ -19,7 +19,7 @@ class RemoteDecoderTest {
     @Test
     fun everyEntity_survivesTheTripThroughTheServer() {
         val inbox = InboxItemEntity("i", "texto", 1_000, "app", "raw", 2_000, null)
-        val task = TaskEntity("t", "IR", "notas", "2026-10-20", null, false, 3_000, 4_000, null, urgent = true, position = 2)
+        val task = TaskEntity("t", "IR", "notas", "2026-10-20", null, false, 3_000, 4_000, null, urgent = true, position = 2, reminders = "afternoon")
         val taskStep = StepEntity("s1", "t", null, null, 2, "abrir site", "low", 5_000, 6_000, null)
 
         assertEquals(inbox, roundTrip("inbox_item", "i", SyncJson.encodeToString(inbox.toPayload()), null))
@@ -118,5 +118,12 @@ class RemoteDecoderTest {
 
         assertEquals(7_000L, row.deletedAt)
         assertEquals("s", row.seriesId)
+    }
+
+    @Test
+    fun emptyReminders_decodeAsNone() {
+        val row = roundTrip<TaskEntity>("task", "t", """{"title":"IR","pinnedToToday":false,"reminders":[]}""", null)
+
+        assertEquals(null, row.reminders)
     }
 }

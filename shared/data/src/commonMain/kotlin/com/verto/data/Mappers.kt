@@ -5,6 +5,7 @@ import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
 import com.verto.data.sync.toEnum
 import com.verto.domain.model.InboxItem
+import com.verto.domain.model.ReminderPeriod
 import com.verto.domain.model.Step
 import com.verto.domain.model.Task
 import com.verto.domain.model.Repeat
@@ -34,6 +35,7 @@ internal fun TaskEntity.toDomain() = Task(
             end = seriesEnd?.let { LocalDate.parse(it) },
         )
     },
+    reminders = reminders.toReminderPeriods(),
 )
 
 /** A write through the app means she picked the date herself, so the legacy pin is cleared. */
@@ -53,7 +55,17 @@ internal fun Task.toEntity(updatedAt: Long, deletedAt: Long? = null) = TaskEntit
     seriesStart = repeat?.start?.toString(),
     seriesEnd = repeat?.end?.toString(),
     seriesId = seriesId,
+    reminders = reminders.toWire(),
 )
+
+// A period this build does not know (a newer client's) is left out rather than failing the read.
+internal fun String?.toReminderPeriods(): Set<ReminderPeriod> {
+    val wires = orEmpty().split(',').toSet()
+    return ReminderPeriod.entries.filter { it.wire in wires }.toSet()
+}
+
+internal fun Set<ReminderPeriod>.toWire(): String? =
+    sortedBy { it.ordinal }.joinToString(",") { it.wire }.ifEmpty { null }
 
 // Steps without a task were routine steps; the migration and the decoder keep them out of the table.
 internal fun StepEntity.toDomain() = Step(id, checkNotNull(taskId), order, title, doneAt?.toInstant())

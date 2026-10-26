@@ -80,6 +80,8 @@ internal suspend fun WriteScope.writeTask(
         doneAt = existing?.doneAt?.let { Instant.fromEpochMilliseconds(it) },
         urgent = draft.urgent,
         position = position,
+        // Reminders hang off the due date, so an undated task has nothing to remind about.
+        reminders = if (dueDate == null) emptySet() else draft.reminders,
     )
     // Only a change to the step list re-derives doneAt; otherwise a "Concluir" or "Reabrir" tapped
     // in the editor would be undone by the "Salvar" that follows it.

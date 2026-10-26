@@ -4,6 +4,7 @@ import com.verto.data.db.InboxItemEntity
 import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
 import com.verto.data.db.inMemoryVertoDatabase
+import com.verto.data.toDomain
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -95,5 +96,24 @@ class PayloadContractTest {
         assertTrue(""""repeatDays":[2,4]""" in seriesJson, seriesJson)
         assertTrue(""""seriesStart":"2026-10-20"""" in seriesJson, seriesJson)
         assertTrue(""""seriesId":"s"""" in occurrenceJson, occurrenceJson)
+    }
+
+    @Test
+    fun reminders_roundTrip() {
+        val task = TaskEntity("t", "IR", null, "2026-10-20", null, false, null, 1_000, null, reminders = "morning,evening")
+
+        val json = SyncJson.encodeToString(task.toPayload())
+
+        assertTrue(""""reminders":["morning","evening"]""" in json, json)
+        val back = RemoteDecoder.decode("task", "t", json, null, receivedAt = 9_999, today = com.verto.data.Today)
+        assertEquals("morning,evening", ((back as Decoded.Row).entity as TaskEntity).reminders)
+    }
+
+    @Test
+    fun absentReminders_meanNone() {
+        val decoded = RemoteDecoder.decode("task", "t", """{"title":"IR","pinnedToToday":false}""", null, receivedAt = 9_999, today = com.verto.data.Today)
+
+        val row = (decoded as Decoded.Row).entity as TaskEntity
+        assertEquals(emptySet(), row.toDomain().reminders)
     }
 }

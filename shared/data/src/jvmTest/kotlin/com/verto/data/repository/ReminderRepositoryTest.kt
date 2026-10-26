@@ -1,0 +1,127 @@
+package com.verto.data.repository
+
+import com.verto.data.DataGraph
+import com.verto.data.TestZone
+import com.verto.data.db.SyncStateEntity
+import com.verto.data.localAt
+import com.verto.domain.model.ReminderPeriod
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ReminderRepositoryTest {
+
+    private val graph = DataGraph(localAt(23, 7))
+    private val tasks = graph.tasks
+    private val reminders = ReminderRepository(graph.store, graph.clock, { TestZone }, { graph.settings })
+
+    @AfterTest
+    fun close() = graph.db.close()
+
+    private fun oct(day: Int) = LocalDate(2026, 10, day)
+
+    private suspend fun irToday(): String = tasks.save(
+        TaskDraft(
+            null,
+            "Fazer IR",
+            dueDate = oct(23),
+            urgent = true,
+            reminders = setOf(ReminderPeriod.Morning),
+            steps = listOf(StepDraft(null, "abrir site"), StepDraft(null, "enviar")),
+        ),
+    )
+
+    @Test
+    fun upcoming_offersTheTasksSlots() = runTest {
+        val id = irToday()
+
+        val slots = reminders.upcoming()
+
+        assertEquals(listOf(Triple(id, oct(23), ReminderPeriod.Morning)), slots.map { Triple(it.taskId, it.date, it.period) })
+        assertEquals(localAt(23, 9), slots.single().at)
+    }
+
+    @Test
+    fun claim_marksFired_andReturnsNotice() = runTest {
+        val id = irToday()
+        tasks.toggleStep(tasks.draftFor(id)!!.steps.first().id!!)
+
+        val notice = reminders.claim(id, oct(23), ReminderPeriod.Morning)
+
+        assertEquals(ReminderNotice(id, "Fazer IR", stepsLeft = 1, stepsTotal = 2, dueDate = oct(23), urgent = true), notice)
+        assertTrue("$id|2026-10-23|morning" in graph.db.syncStateDao().get(ReminderRepository.FIRED)!!)
+    }
+
+    @Test
+    fun firedSlot_isNotOfferedAgain() = runTest {
+        val id = irToday()
+        reminders.claim(id, oct(23), ReminderPeriod.Morning)
+
+        assertTrue(reminders.upcoming().isEmpty())
+        assertNull(reminders.claim(id, oct(23), ReminderPeriod.Morning))
+    }
+
+    @Test
+    fun claim_doneTask_returnsNull() = runTest {
+        val id = irToday()
+        tasks.setDone(id, true)
+
+        assertNull(reminders.claim(id, oct(23), ReminderPeriod.Morning))
+        assertNull(graph.db.syncStateDao().get(ReminderRepository.FIRED))
+    }
+
+    @Test
+    fun claim_periodNoLongerPicked_returnsNull() = runTest {
+        val id = irToday()
+
+        assertNull(reminders.claim(id, oct(23), ReminderPeriod.Evening))
+    }
+
+    @Test
+    fun claim_prunesEntriesOlderThanYesterday() = runTest {
+        val id = irToday()
+        graph.db.syncStateDao().put(
+            SyncStateEntity(ReminderRepository.FIRED, """["old|2026-10-21|morning","kept|2026-10-22|evening"]"""),
+        )
+
+        reminders.claim(id, oct(23), ReminderPeriod.Morning)
+
+        val log = graph.db.syncStateDao().get(ReminderRepository.FIRED)!!
+        assertFalse("old|" in log, log)
+        assertTrue("kept|2026-10-22|evening" in log, log)
+    }
+
+    @Test
+    fun upcoming_skipsSeriesTemplates_butOffersOccurrences() = runTest {
+        // 23/10/2026 is a Friday: the series' Friday occurrence is today.
+        val sid = graph.series.createSeries(
+            TaskDraft(null, "Remédio", reminders = setOf(ReminderPeriod.Morning)),
+            setOf(DayOfWeek.FRIDAY),
+            start = oct(23),
+            today = oct(23),
+        )
+
+        val slots = reminders.upcoming()
+
+        assertTrue(slots.none { it.taskId == sid })
+        assertEquals(1, slots.size)
+    }
+
+    @Test
+    fun claim_seriesTemplate_returnsNull() = runTest {
+        val sid = graph.series.createSeries(
+            TaskDraft(null, "Remédio", reminders = setOf(ReminderPeriod.Morning)),
+            setOf(DayOfWeek.FRIDAY),
+            start = oct(23),
+            today = oct(23),
+        )
+
+        assertNull(reminders.claim(sid, oct(23), ReminderPeriod.Morning))
+    }
+}

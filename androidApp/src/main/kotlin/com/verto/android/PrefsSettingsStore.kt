@@ -18,6 +18,9 @@ class PrefsSettingsStore(context: Context) : SettingsStore {
                 dayStartsAt = LocalTime.parse(prefs.getString(DAY_STARTS_AT, null) ?: return null),
                 quietStart = LocalTime.parse(prefs.getString(QUIET_START, null) ?: defaults.quietStart.toString()),
                 quietEnd = LocalTime.parse(prefs.getString(QUIET_END, null) ?: defaults.quietEnd.toString()),
+                morningAt = LocalTime.parse(prefs.getString(REMINDER_MORNING, null) ?: defaults.morningAt.toString()),
+                afternoonAt = LocalTime.parse(prefs.getString(REMINDER_AFTERNOON, null) ?: defaults.afternoonAt.toString()),
+                eveningAt = LocalTime.parse(prefs.getString(REMINDER_EVENING, null) ?: defaults.eveningAt.toString()),
             )
         } catch (_: IllegalArgumentException) {
             null
@@ -31,6 +34,9 @@ class PrefsSettingsStore(context: Context) : SettingsStore {
             .putString(DAY_STARTS_AT, settings.dayStartsAt.toString())
             .putString(QUIET_START, settings.quietStart.toString())
             .putString(QUIET_END, settings.quietEnd.toString())
+            .putString(REMINDER_MORNING, settings.morningAt.toString())
+            .putString(REMINDER_AFTERNOON, settings.afternoonAt.toString())
+            .putString(REMINDER_EVENING, settings.eveningAt.toString())
             .apply()
     }
 
@@ -39,5 +45,8 @@ class PrefsSettingsStore(context: Context) : SettingsStore {
         const val LEGACY_ABSENCE_DAYS = "absence_days"
         const val QUIET_START = "quiet_start"
         const val QUIET_END = "quiet_end"
+        const val REMINDER_MORNING = "reminder_morning"
+        const val REMINDER_AFTERNOON = "reminder_afternoon"
+        const val REMINDER_EVENING = "reminder_evening"
     }
 }

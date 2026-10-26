@@ -7,6 +7,7 @@ import com.verto.data.db.TaskEntity
 import com.verto.data.sync.LOW_ENERGY
 import com.verto.data.sync.LocalStore
 import com.verto.data.sync.WriteScope
+import com.verto.data.toWire
 import com.verto.data.toDomain
 import com.verto.domain.rules.SeriesRules
 import com.verto.domain.rules.TaskListRules
@@ -88,6 +89,7 @@ class SeriesRepository(
                 deletedAt = null,
                 urgent = draft.urgent,
                 repeatDays = days.encoded(),
+                reminders = draft.reminders.toWire(),
                 seriesStart = start.toString(),
             ),
         )
@@ -132,11 +134,12 @@ class SeriesRepository(
         val title = draft.title.trim()
         val notes = draft.notes.cleaned()
         val titles = draft.stepTitles()
+        val reminders = draft.reminders.toWire()
         store.write {
             val seriesId = taskDao.get(occurrenceId)?.seriesId ?: draft.seriesId ?: return@write
             val series = taskDao.get(seriesId) ?: return@write
             val oldDays = series.toDomain().repeat?.days.orEmpty()
-            put(series.copy(title = title, notes = notes, urgent = draft.urgent, repeatDays = days.encoded(), updatedAt = nowMs))
+            put(series.copy(title = title, notes = notes, urgent = draft.urgent, repeatDays = days.encoded(), reminders = reminders, updatedAt = nowMs))
             mergeSteps(seriesId, titles, nowMs)
             for (occurrence in pendingFrom(seriesId, today)) {
                 if (LocalDate.parse(occurrence.dueDate!!).dayOfWeek !in days) {
@@ -145,12 +148,12 @@ class SeriesRepository(
                     continue
                 }
                 val steps = mergeSteps(occurrence.id, titles, nowMs)
-                val updated = occurrence.copy(title = title, notes = notes, urgent = draft.urgent, updatedAt = nowMs)
+                val updated = occurrence.copy(title = title, notes = notes, urgent = draft.urgent, reminders = reminders, updatedAt = nowMs)
                 // A removed step can leave only checked ones, which finishes the day like any task.
                 val doneAt = TaskRules.doneAtAfterStepChange(updated.toDomain(), steps.map { it.toDomain() }, now)
                 put(updated.copy(doneAt = doneAt?.toEpochMilliseconds()))
             }
-            revive(seriesId, days - oldDays, title, notes, draft.urgent, titles, today, nowMs)
+            revive(seriesId, days - oldDays, title, notes, draft.urgent, reminders, titles, today, nowMs)
         }
         ensureOccurrences(today)
     }
@@ -165,6 +168,7 @@ class SeriesRepository(
         title: String,
         notes: String?,
         urgent: Boolean,
+        reminders: String?,
         titles: List<String>,
         today: LocalDate,
         nowMs: Long,
@@ -187,6 +191,7 @@ class SeriesRepository(
                     title = title,
                     notes = notes,
                     urgent = urgent,
+                    reminders = reminders,
                     doneAt = null,
                     deletedAt = null,
                     updatedAt = nowMs,
@@ -264,6 +269,7 @@ class SeriesRepository(
                 urgent = series.urgent,
                 position = nextPositionOn(taskDao, date.toString(), id, nowMs),
                 seriesId = series.id,
+                reminders = series.reminders,
             ),
             steps,
         )

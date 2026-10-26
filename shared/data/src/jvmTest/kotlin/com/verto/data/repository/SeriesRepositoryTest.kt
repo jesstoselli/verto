@@ -8,6 +8,7 @@ import com.verto.data.localAt
 import com.verto.data.sync.RemoteChange
 import com.verto.data.sync.SyncJson
 import com.verto.data.sync.toPayload
+import com.verto.domain.model.ReminderPeriod
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -428,5 +429,39 @@ class SeriesRepositoryTest {
         assertEquals(listOf(id), ids)
         assertEquals("2026-10-25", taskDao.get(id)!!.dueDate)
         assertEquals(1, taskDao.active().size)
+    }
+
+    @Test
+    fun occurrences_inheritReminders() = runTest {
+        val sid = series.createSeries(gym().copy(reminders = setOf(ReminderPeriod.Morning)), tueThu, start = today, today = today)
+
+        assertEquals("morning", taskDao.get(sid)!!.reminders)
+        assertEquals(listOf("morning", "morning"), liveOccurrences(sid).map { it.reminders })
+    }
+
+    @Test
+    fun saveSeries_appliesRemindersToPendingOccurrences() = runTest {
+        val sid = series.createSeries(gym(), tueThu, start = oct(20), today = oct(20))
+        series.ensureOccurrences(today)
+        val past = occurrenceId(sid, oct(22))
+        val tuesday = occurrenceId(sid, oct(27))
+        val thursday = occurrenceId(sid, oct(29))
+        tasks.setDone(thursday, true)
+
+        val periods = setOf(ReminderPeriod.Afternoon, ReminderPeriod.Evening)
+        series.saveSeries(tuesday, tasks.draftFor(tuesday)!!.copy(reminders = periods), tueThu, today)
+
+        assertEquals("afternoon,evening", taskDao.get(sid)!!.reminders)
+        assertEquals("afternoon,evening", taskDao.get(tuesday)!!.reminders)
+        assertNull(taskDao.get(thursday)!!.reminders)
+        assertNull(taskDao.get(past)!!.reminders)
+        assertEquals(periods, tasks.draftFor(tuesday)!!.reminders)
+    }
+
+    @Test
+    fun saveCopies_copiesReminders() = runTest {
+        val ids = series.saveCopies(TaskDraft(null, "Ligar", reminders = setOf(ReminderPeriod.Evening)), setOf(oct(27), oct(28)))
+
+        assertEquals(listOf("evening", "evening"), ids.map { taskDao.get(it)!!.reminders })
     }
 }

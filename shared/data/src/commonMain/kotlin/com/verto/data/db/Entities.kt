@@ -35,6 +35,8 @@ data class TaskEntity(
     @ColumnInfo(defaultValue = "NULL") val seriesStart: String? = null,
     @ColumnInfo(defaultValue = "NULL") val seriesEnd: String? = null,
     @ColumnInfo(defaultValue = "NULL") val seriesId: String? = null,
+    // Wire values like "morning,evening"; null or "" means none.
+    @ColumnInfo(defaultValue = "NULL") val reminders: String? = null,
 )
 
 // routineId, plan and energy are legacy columns: new writes leave them null / "low", but the table keeps them.

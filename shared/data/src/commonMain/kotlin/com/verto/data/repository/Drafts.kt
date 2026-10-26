@@ -1,5 +1,6 @@
 package com.verto.data.repository
 
+import com.verto.domain.model.ReminderPeriod
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 
@@ -11,6 +12,7 @@ data class TaskDraft(
     val notes: String? = null,
     val dueDate: LocalDate? = null,
     val urgent: Boolean = false,
+    val reminders: Set<ReminderPeriod> = emptySet(),
     val steps: List<StepDraft> = emptyList(),
     /** Read-only on load; finishing a task goes through [TaskRepository.setDone]. */
     val done: Boolean = false,

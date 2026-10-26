@@ -2,6 +2,7 @@ package com.verto.data.repository
 
 import com.verto.data.DataGraph
 import com.verto.data.db.TaskEntity
+import com.verto.domain.model.ReminderPeriod
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DayOfWeek
@@ -260,5 +261,25 @@ class TaskRepositoryTest {
         val id = tasks.save(TaskDraft(null, "a", steps = listOf(step("separar"), step(" "), step(""))))
 
         assertEquals(listOf("separar"), tasks.draftFor(id)!!.steps.map { it.title })
+    }
+
+    @Test
+    fun reminders_saveAndLoad() = runTest {
+        val periods = setOf(ReminderPeriod.Morning, ReminderPeriod.Evening)
+        val id = tasks.save(TaskDraft(null, "IR", dueDate = LocalDate(2026, 10, 16), reminders = periods))
+
+        assertEquals(periods, tasks.draftFor(id)!!.reminders)
+        assertEquals(periods, task(id).reminders)
+        assertEquals("morning,evening", graph.db.taskDao().get(id)!!.reminders)
+    }
+
+    @Test
+    fun noDate_clearsReminders() = runTest {
+        val id = tasks.save(TaskDraft(null, "IR", dueDate = LocalDate(2026, 10, 16), reminders = setOf(ReminderPeriod.Morning)))
+
+        tasks.save(tasks.draftFor(id)!!.copy(dueDate = null))
+
+        assertEquals(emptySet(), tasks.draftFor(id)!!.reminders)
+        assertNull(graph.db.taskDao().get(id)!!.reminders)
     }
 }

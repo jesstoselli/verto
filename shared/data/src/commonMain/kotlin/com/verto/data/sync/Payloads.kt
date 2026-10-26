@@ -43,6 +43,7 @@ internal data class TaskPayload(
     val seriesStart: String? = null,
     val seriesEnd: String? = null,
     val seriesId: String? = null,
+    val reminders: List<String>? = null,
 )
 
 @Serializable
@@ -65,6 +66,7 @@ internal fun TaskEntity.toPayload() = TaskPayload(
     title, notes, dueDate, dueKind = null, pinnedToToday = false, doneAt?.iso(), updatedAt.iso(), urgent, position,
     repeatDays = repeatDays?.let { days -> days.split(',').filter { it.isNotBlank() }.map { it.toInt() } },
     seriesStart, seriesEnd, seriesId,
+    reminders = reminders?.split(',')?.filter { it.isNotBlank() }?.ifEmpty { null },
 )
 
 internal fun StepEntity.toPayload() =
