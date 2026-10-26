@@ -17,7 +17,7 @@ data class InboxItemEntity(
 )
 
 // dueKind and pinnedToToday are legacy columns kept for the one-off move of pinned tasks onto a date.
-@Entity(tableName = "tasks")
+@Entity(tableName = "tasks", indices = [Index("seriesId")])
 data class TaskEntity(
     @PrimaryKey val id: String,
     val title: String,

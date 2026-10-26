@@ -13,6 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.assertNull
 
 class MigrationTest {
@@ -104,6 +105,29 @@ class MigrationTest {
                 assertNull(task?.seriesEnd)
                 assertNull(task?.seriesId)
                 assertEquals(listOf("t1"), db.outboxDao().all().map { it.entityId })
+            } finally {
+                db.close()
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun version5Database_gainsTheSeriesIndex() = runTest {
+        val file = File.createTempFile("verto-v5", ".db").apply { delete() }
+        try {
+            createDatabase(file, 5)
+
+            val db = vertoDatabase(file)
+            try {
+                assertEquals("Fazer IR", db.taskDao().get("t1")?.title)
+                val indexes = db.useReaderConnection { connection ->
+                    connection.usePrepared("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'") { statement ->
+                        buildList { while (statement.step()) add(statement.getText(0)) }
+                    }
+                }
+                assertTrue(indexes.any { "seriesId" in it }, "indexes: $indexes")
             } finally {
                 db.close()
             }
