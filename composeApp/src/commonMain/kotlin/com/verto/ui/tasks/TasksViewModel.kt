@@ -69,8 +69,22 @@ class TasksViewModel(
 
     // Alarms and generation live in DailyUpkeep; the screen only asks again when the day turns under it.
     // A separate branch of the merge, so a slow generation never holds the list back.
-    val state: StateFlow<TasksUiState> = listState()
+    val state: StateFlow<TasksUiState> = merge(listState(), upkeepOnDayTurn())
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
+
+    // The first day is the app start's upkeep to cover, so only a later turn runs it.
+    private fun upkeepOnDayTurn(): Flow<TasksUiState> = clock
+        .map { it.today }
+        .distinctUntilChanged()
+        .drop(1)
+        .transform<LocalDate, TasksUiState> { today ->
+            try {
+                upkeep.run(today)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
 
     private fun listState(): Flow<TasksUiState> = combine(
         combine(tasks.observeTasks(), tasks.observeDeletedOccurrences(), ::Pair),

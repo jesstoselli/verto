@@ -45,6 +45,28 @@ class TasksViewModelTest : ViewModelTest() {
         graph.rescheduleCount.first { it == 1 }
     }
 
+    @Test
+    fun dayTurn_runsUpkeep() = runTest {
+        graph.advanceTo(uiAt(22, 10))
+        graph.series.createSeries(
+            TaskDraft(null, "Academia"),
+            setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY),
+            start = oct(22),
+            today = oct(22),
+        )
+        val vm = viewModel()
+        backgroundScope.launch { vm.state.collect { } }
+        vm.state.first { it.list != null }
+        assertEquals(0, graph.reschedules)
+
+        graph.advanceTo(uiAt(23, 4, 30))
+
+        // The upkeep's last step is the reschedule, so once it is counted generation has finished.
+        graph.rescheduleCount.first { it >= 1 }
+        val dates = graph.tasks.observeTasks().first().map { it.dueDate }
+        assertTrue(oct(29) in dates)
+    }
+
     // Generation lives in DailyUpkeep now, so a list nobody opens can't leave series reminders silent.
     @Test
     fun showingTheList_doesNotGenerate() = runTest {
