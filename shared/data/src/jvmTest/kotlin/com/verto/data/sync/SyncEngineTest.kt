@@ -107,6 +107,20 @@ class SyncEngineTest {
     }
 
     @Test
+    fun olderLocalEdit_isRefusedAsStale_andTheNewerOneComesBack() = runTest {
+        val id = phone.tasks.save(TaskDraft(null, "editado offline, antes"))
+        // The other phone edited it later and got there first.
+        server.seed("task", id, taskPayload("feito no outro celular"), clientUpdatedAt = "2027-01-01T00:00:00Z")
+
+        val outcome = phone.engine().sync()
+
+        assertIs<SyncOutcome.Synced>(outcome)
+        assertTrue(outcome.someRejected)
+        assertEquals("feito no outro celular", phone.tasks.observeTasks().first().single().title)
+        assertTrue(phone.db.outboxDao().all().isEmpty())
+    }
+
+    @Test
     fun tombstoneFromTheServer_hidesTheRecord() = runTest {
         val id = phone.tasks.save(TaskDraft(null, "lavar louça"))
         phone.engine().sync()

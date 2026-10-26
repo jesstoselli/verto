@@ -1,5 +1,6 @@
 package com.verto.data.remote
 
+import kotlin.time.Instant
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -22,7 +23,14 @@ import kotlinx.serialization.json.JsonObject
  */
 class FakeVertoServer {
 
-    data class Stored(val entityType: String, val id: String, val payload: JsonElement, val deletedAt: String?, val version: Long)
+    data class Stored(
+        val entityType: String,
+        val id: String,
+        val payload: JsonElement,
+        val deletedAt: String?,
+        val version: Long,
+        val clientUpdatedAt: String? = null,
+    )
 
     val email = "jess@verto.app"
     val password = "senha-certa"
@@ -58,8 +66,8 @@ class FakeVertoServer {
     fun revokeRefreshTokens() = validRefresh.clear()
 
     /** A change made on another device. */
-    fun seed(entityType: String, id: String, payload: JsonObject, deletedAt: String? = null) {
-        records[entityType to id] = Stored(entityType, id, payload, deletedAt, ++version)
+    fun seed(entityType: String, id: String, payload: JsonObject, deletedAt: String? = null, clientUpdatedAt: String? = null) {
+        records[entityType to id] = Stored(entityType, id, payload, deletedAt, ++version, clientUpdatedAt)
     }
 
     private fun issue(): AuthBody {
@@ -104,12 +112,16 @@ class FakeVertoServer {
                 val accepted = mutableListOf<Accepted>()
                 val rejected = mutableListOf<Rejected>()
                 push.changes.forEach { change ->
+                    val stored = records[change.entityType to change.id]?.clientUpdatedAt
                     if (change.id in rejectIds) {
                         rejected += Rejected(change.entityType, change.id, "missing_field:title")
+                    } else if (stored != null && Instant.parse(change.clientUpdatedAt) < Instant.parse(stored)) {
+                        // Like the real server: a later edit already stored is kept.
+                        rejected += Rejected(change.entityType, change.id, "stale")
                     } else {
                         version++
                         records[change.entityType to change.id] =
-                            Stored(change.entityType, change.id, change.payload, change.deletedAt, version)
+                            Stored(change.entityType, change.id, change.payload, change.deletedAt, version, change.clientUpdatedAt)
                         accepted += Accepted(change.entityType, change.id, version)
                     }
                 }
