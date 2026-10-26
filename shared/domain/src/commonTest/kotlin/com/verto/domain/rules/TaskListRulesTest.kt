@@ -32,28 +32,48 @@ class TaskListRulesTest {
     }
 
     @Test
-    fun pastDays_onlyWithPending() {
+    fun pastDays_showPendingAndRecentlyDone() {
         val list = build(
             listOf(
                 task("a", dueDate = d(13)),
                 task("b", dueDate = d(12), doneAt = at(13, 10)),
             ),
         )
-        assertEquals(d(13), list.days.first().date)
-        assertTrue(list.days.first().overdue)
-        assertEquals(1, list.days.count { it.overdue })
+        assertEquals(listOf(d(12), d(13)), list.days.filter { it.date < d(15) }.map { it.date })
+        assertEquals(listOf(false, true), list.days.filter { it.date < d(15) }.map { it.overdue })
         assertEquals(1, list.overdueCount)
-        assertEquals(1, list.todayIndex)
-        assertEquals(d(15), list.days[list.todayIndex].date)
+        assertEquals(2, list.todayIndex)
     }
 
     @Test
-    fun doneToday_staysUntilTheTurn() {
+    fun mixedPastDay_isOverdue_butCountsOnlyPending() {
+        val list = build(
+            listOf(
+                task("a", dueDate = d(13)),
+                task("b", dueDate = d(13), doneAt = at(14, 9)),
+            ),
+        )
+        val day = list.days.first()
+        assertEquals(listOf("a", "b"), day.items.map { it.task.id })
+        assertTrue(day.overdue)
+        assertEquals(1, list.overdueCount)
+    }
+
+    @Test
+    fun doneStaysForAWeek() {
         val tasks = listOf(task("a", dueDate = d(15), doneAt = at(15, 10)))
-        val sameDay = build(tasks, now = at(15, 20))
-        assertEquals(listOf("a"), sameDay.days[sameDay.todayIndex].items.map { it.task.id })
-        val afterTurn = build(tasks, now = at(16, 4, 1))
-        assertTrue(afterTurn.days.flatMap { it.items }.isEmpty())
+        val sixDaysLater = build(tasks, now = at(21, 20))
+        assertEquals(listOf("a"), items(sixDaysLater).map { it.task.id })
+        assertTrue(sixDaysLater.days.none { it.overdue })
+        val aWeekLater = build(tasks, now = at(22, 4, 1))
+        assertTrue(items(aWeekLater).isEmpty())
+    }
+
+    @Test
+    fun doneWithoutDate_staysForAWeekInSemPressa() {
+        val tasks = listOf(task("a", doneAt = at(15, 10)))
+        assertEquals(listOf("a"), build(tasks, now = at(21, 20)).someday.map { it.task.id })
+        assertTrue(build(tasks, now = at(22, 4, 1)).someday.isEmpty())
     }
 
     @Test
@@ -95,7 +115,7 @@ class TaskListRulesTest {
             listOf(
                 task("a", dueDate = null, position = 1),
                 task("b", dueDate = null, position = 0),
-                task("done-old", dueDate = null, doneAt = at(10, 9)),
+                task("done-old", dueDate = null, doneAt = at(8, 9)),
                 task("done-today", dueDate = null, doneAt = at(15, 9)),
             ),
         )
@@ -150,6 +170,13 @@ class TaskListRulesTest {
     }
 
     @Test
+    fun doneOccurrenceInThePast_staysForAWeek() {
+        val list = build(listOf(occ("o1", 20, doneAt = at(20, 9)), occ("o2", 21)), now = at(23, 12))
+        assertEquals(listOf("o1"), items(list).map { it.task.id })
+        assertTrue(list.days.none { it.overdue })
+    }
+
+    @Test
     fun pastOccurrences_areNotOverdue() {
         val list = build(listOf(occ("o1", 20)), now = at(23, 12))
         assertTrue(list.days.none { it.overdue })
@@ -166,7 +193,7 @@ class TaskListRulesTest {
     @Test
     fun doneLastTime_noTrace() {
         val list = build(listOf(occ("o1", 22, doneAt = at(22, 10)), occ("o2", 27)), now = at(23, 12))
-        assertEquals(null, items(list).single().missed)
+        assertEquals(null, items(list).single { it.task.id == "o2" }.missed)
     }
 
     @Test

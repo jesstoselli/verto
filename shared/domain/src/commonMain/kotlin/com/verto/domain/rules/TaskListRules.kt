@@ -6,6 +6,7 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlin.time.Instant
 
@@ -33,6 +34,9 @@ data class TaskList(
 object TaskListRules {
     const val WEEK_DAYS = 7
 
+    /** How many logical days a finished task stays on the list, today included: seeing it done is the reward. */
+    const val DONE_DAYS = 7
+
     fun build(
         tasks: List<Task>,
         steps: List<Step>,
@@ -43,14 +47,16 @@ object TaskListRules {
     ): TaskList {
         val today = LogicalDay.of(now, zone, dayStartsAt)
 
-        // A finished task lingers only through the logical day it was finished on.
-        // Series records are templates, and an occurrence that has passed is gone, done or not.
+        val doneSince = today.minus(DONE_DAYS - 1, DateTimeUnit.DAY)
+
+        // A finished task stays for a week from the day it was finished on.
+        // Series records are templates, and a past occurrence that was never done is gone.
         val visible = tasks.filter { task ->
             val doneAt = task.doneAt
             val due = task.dueDate
             !task.isSeries &&
-                !(task.seriesId != null && due != null && due < today) &&
-                (doneAt == null || LogicalDay.of(doneAt, zone, dayStartsAt) == today)
+                !(task.seriesId != null && due != null && due < today && doneAt == null) &&
+                (doneAt == null || LogicalDay.of(doneAt, zone, dayStartsAt) >= doneSince)
         }
 
         val missedBy = missedTrace(tasks, today, deletedOccurrences)
@@ -67,23 +73,18 @@ object TaskListRules {
         val dated = visible.filter { it.dueDate != null }.groupBy { it.dueDate!! }
 
         val week = (0 until WEEK_DAYS).map { today.plus(it, DateTimeUnit.DAY) }.toSet()
-        val dates = (week + dated.keys.filter { date ->
-            // Past days exist only for what is still pending.
-            if (date < today) dated.getValue(date).any { it.doneAt == null } else true
-        }).sorted()
+        val dates = (week + dated.keys).sorted()
 
+        // A past day is overdue only while something in it is still pending; a day of finished work is not.
         val days = dates.map { date ->
-            val overdue = date < today
-            val dayTasks = dated[date].orEmpty().let { list ->
-                if (overdue) list.filter { it.doneAt == null } else list
-            }
-            DaySection(date, itemsOf(dayTasks), overdue)
+            val dayTasks = dated[date].orEmpty()
+            DaySection(date, itemsOf(dayTasks), overdue = date < today && dayTasks.any { it.doneAt == null })
         }
 
         return TaskList(
             days = days,
             someday = itemsOf(visible.filter { it.dueDate == null }),
-            overdueCount = days.filter { it.overdue }.sumOf { it.items.size },
+            overdueCount = days.filter { it.overdue }.sumOf { day -> day.items.count { it.task.doneAt == null } },
             todayIndex = days.indexOfFirst { it.date == today },
         )
     }

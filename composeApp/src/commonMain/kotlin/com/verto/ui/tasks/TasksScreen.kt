@@ -110,7 +110,7 @@ private fun dayRows(list: TaskList, reorder: ReorderState): List<DayRow> = build
             add(DayRow.Empty(index, day))
         } else {
             val group = groupOf(day.date)
-            reorder.arrange(group, day.items).forEach { add(DayRow.Card(index, group, it, day.overdue)) }
+            reorder.arrange(group, day.items).forEach { add(DayRow.Card(index, group, it, day.overdue && it.task.doneAt == null)) }
         }
     }
 }

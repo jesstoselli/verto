@@ -75,7 +75,8 @@ class TasksViewModelTest : ViewModelTest() {
         val yesterday = list.days.first()
         assertEquals(oct(15), yesterday.date)
         assertTrue(yesterday.overdue)
-        assertEquals(listOf(pending), yesterday.items.map { it.task.id })
+        // The finished one stays for the week; only the pending one counts as left behind.
+        assertEquals(listOf(done, pending), yesterday.items.map { it.task.id })
         assertEquals(1, list.overdueCount)
         assertEquals(oct(16), list.days[list.todayIndex].date)
     }
