@@ -1,5 +1,8 @@
 package com.verto.data.repository
 
+import com.verto.data.isOpenOccurrence
+import com.verto.data.isActiveSeries
+import com.verto.data.WireLists
 import com.verto.data.DeterministicIds
 import com.verto.data.IdGenerator
 import com.verto.data.db.StepEntity
@@ -7,7 +10,6 @@ import com.verto.data.db.TaskEntity
 import com.verto.data.sync.LOW_ENERGY
 import com.verto.data.sync.LocalStore
 import com.verto.data.sync.WriteScope
-import com.verto.data.toWire
 import com.verto.data.toDomain
 import com.verto.domain.rules.SeriesRules
 import com.verto.domain.rules.TaskListRules
@@ -15,7 +17,6 @@ import com.verto.domain.rules.TaskRules
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.plus
 import kotlin.time.Clock
 
@@ -88,8 +89,8 @@ class SeriesRepository(
                 updatedAt = nowMs,
                 deletedAt = null,
                 urgent = draft.urgent,
-                repeatDays = days.encoded(),
-                reminders = draft.reminders.toWire(),
+                repeatDays = WireLists.daysToColumn(days),
+                reminders = WireLists.remindersToColumn(draft.reminders),
                 seriesStart = start.toString(),
             ),
         )
@@ -134,12 +135,12 @@ class SeriesRepository(
         val title = draft.title.trim()
         val notes = draft.notes.cleaned()
         val titles = draft.stepTitles()
-        val reminders = draft.reminders.toWire()
+        val reminders = WireLists.remindersToColumn(draft.reminders)
         store.write {
             val seriesId = taskDao.get(occurrenceId)?.seriesId ?: draft.seriesId ?: return@write
             val series = taskDao.get(seriesId) ?: return@write
             val oldDays = series.toDomain().repeat?.days.orEmpty()
-            put(series.copy(title = title, notes = notes, urgent = draft.urgent, repeatDays = days.encoded(), reminders = reminders, updatedAt = nowMs))
+            put(series.copy(title = title, notes = notes, urgent = draft.urgent, repeatDays = WireLists.daysToColumn(days), reminders = reminders, updatedAt = nowMs))
             mergeSteps(seriesId, titles, nowMs)
             for (occurrence in pendingFrom(seriesId, today)) {
                 if (LocalDate.parse(occurrence.dueDate!!).dayOfWeek !in days) {
@@ -237,8 +238,8 @@ class SeriesRepository(
         if (!gate.open()) return
         val nowMs = clock.now().toEpochMilliseconds()
         store.write {
-            keepGenerated { it.deletedAt == null && it.doneAt == null && it.dueDate?.let { d -> LocalDate.parse(d) >= today } == true }
-            for (series in taskDao.active().filter { !it.repeatDays.isNullOrEmpty() }) {
+            keepGenerated { it.isOpenOccurrence(today) }
+            for (series in taskDao.active().filter { it.isActiveSeries }) {
                 val repeat = series.toDomain().repeat ?: continue
                 val template = stepDao.forTask(series.id)
                 for (date in SeriesRules.windowDates(repeat, today)) {
@@ -285,9 +286,7 @@ class SeriesRepository(
 
     /** Occurrences she can still act on: not done and not in the past. */
     private suspend fun pendingFrom(seriesId: String, today: LocalDate): List<TaskEntity> =
-        taskDao.occurrencesOf(seriesId).filter { row ->
-            row.doneAt == null && row.dueDate?.let { LocalDate.parse(it) >= today } == true
-        }
+        taskDao.occurrencesOf(seriesId).filter { it.isOpenOccurrence(today) }
 
     private suspend fun WriteScope.tombstone(task: TaskEntity, nowMs: Long) {
         stepDao.forTask(task.id).forEach { put(it.copy(deletedAt = nowMs, updatedAt = nowMs)) }
@@ -330,5 +329,4 @@ class SeriesRepository(
 
     private fun String?.cleaned(): String? = this?.trim()?.ifBlank { null }
 
-    private fun Set<DayOfWeek>.encoded(): String = map { it.isoDayNumber }.sorted().joinToString(",")
 }

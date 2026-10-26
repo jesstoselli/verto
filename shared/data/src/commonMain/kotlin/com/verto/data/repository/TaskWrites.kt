@@ -1,5 +1,7 @@
 package com.verto.data.repository
 
+import com.verto.data.isSeries
+
 import com.verto.data.IdGenerator
 import com.verto.data.db.StepDao
 import com.verto.data.db.StepEntity
@@ -21,7 +23,7 @@ internal suspend fun WriteScope.nextPositionOn(taskDao: TaskDao, dueDate: String
     val max = taskDao.maxPositionOn(dueDate, excludingId) ?: return 0
     if (max < Int.MAX_VALUE) return max + 1
     val day = taskDao.active()
-        .filter { it.dueDate == dueDate && it.repeatDays == null && it.id != excludingId }
+        .filter { it.dueDate == dueDate && !it.isSeries && it.id != excludingId }
         .sortedWith(compareBy<TaskEntity> { it.position }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }.thenBy { it.id })
     day.forEachIndexed { index, row ->
         if (row.position != index) reposition(row.copy(position = index, updatedAt = nowMs))

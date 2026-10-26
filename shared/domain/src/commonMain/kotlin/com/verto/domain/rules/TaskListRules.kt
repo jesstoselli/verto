@@ -56,9 +56,8 @@ object TaskListRules {
         // Series records are templates, and a past occurrence that was never done is gone.
         val visible = tasks.filter { task ->
             val doneAt = task.doneAt
-            val due = task.dueDate
             !task.isSeries &&
-                !(task.seriesId != null && due != null && due < today && doneAt == null) &&
+                !(SeriesRules.isPastOccurrence(task, today) && doneAt == null) &&
                 (doneAt == null || LogicalDay.of(doneAt, zone, dayStartsAt) >= doneSince)
         }
 

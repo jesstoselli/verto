@@ -52,7 +52,7 @@ object ReminderRules {
         for (task in tasks) {
             if (task.doneAt != null || task.isSeries || task.reminders.isEmpty()) continue
             val due = task.dueDate ?: continue
-            if (task.seriesId != null && due < today) continue
+            if (SeriesRules.isPastOccurrence(task, today)) continue
             for (date in dates) {
                 if (!(due == date || (task.urgent && due < date))) continue
                 for (period in task.reminders) {
@@ -71,7 +71,7 @@ object ReminderRules {
         if (task == null || task.doneAt != null || task.isSeries) return false
         if (period !in task.reminders) return false
         val due = task.dueDate ?: return false
-        if (task.seriesId != null && due < today) return false
+        if (SeriesRules.isPastOccurrence(task, today)) return false
         return due == date || (task.urgent && due < date)
     }
 

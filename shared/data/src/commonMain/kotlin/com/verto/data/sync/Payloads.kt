@@ -1,5 +1,6 @@
 package com.verto.data.sync
 
+import com.verto.data.WireLists
 import com.verto.data.db.InboxItemEntity
 import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
@@ -64,9 +65,9 @@ internal fun InboxItemEntity.toPayload() = InboxPayload(text, createdAt.iso(), s
 
 internal fun TaskEntity.toPayload() = TaskPayload(
     title, notes, dueDate, dueKind = null, pinnedToToday = false, doneAt?.iso(), updatedAt.iso(), urgent, position,
-    repeatDays = repeatDays?.let { days -> days.split(',').filter { it.isNotBlank() }.map { it.toInt() } },
+    repeatDays = repeatDays?.let(WireLists::columnToDayNumbers),
     seriesStart, seriesEnd, seriesId,
-    reminders = reminders?.split(',')?.filter { it.isNotBlank() }?.ifEmpty { null },
+    reminders = WireLists.columnToReminderWires(reminders).ifEmpty { null },
 )
 
 internal fun StepEntity.toPayload() =
