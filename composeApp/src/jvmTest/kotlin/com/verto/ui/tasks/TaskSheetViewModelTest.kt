@@ -361,6 +361,20 @@ class TaskSheetViewModelTest : ViewModelTest() {
     }
 
     @Test
+    fun recheckingWeekly_bringsTheSeriesDaysBack() = runTest {
+        val seriesId = gymSeries(DayOfWeek.MONDAY, DayOfWeek.FRIDAY)
+        val monday = occurrence(seriesId, oct(19))
+        val vm = viewModel(TaskSheetArgs(taskId = monday, initialDate = null))
+        val loaded = vm.state.first { it.title.isNotEmpty() }.dates
+
+        vm.setWeekly(false)
+        vm.setWeekly(true)
+
+        assertEquals(loaded, vm.state.value.dates)
+        assertEquals(true, vm.state.value.weekly)
+    }
+
+    @Test
     fun weeklyCheck_onAPlainTask_keepsItAsItsOccurrence() = runTest {
         val id = graph.tasks.save(TaskDraft(null, "Academia", dueDate = today, steps = listOf(StepDraft(null, "alongar"), StepDraft(null, "correr"))))
         val stretch = graph.tasks.draftFor(id)!!.steps.first().id!!

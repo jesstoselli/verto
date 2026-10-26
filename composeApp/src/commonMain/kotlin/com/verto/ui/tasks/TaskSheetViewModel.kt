@@ -60,6 +60,7 @@ class TaskSheetViewModel(
     private var saving = false
     private var seriesId: String? = null
     private var occurrenceDate: LocalDate? = null
+    private var seriesDates: Set<LocalDate> = emptySet()
 
     // The quick pills; any other selected date came from "📅 Data…".
     private val week: List<LocalDate> = (0..6).map { today.plus(it, DateTimeUnit.DAY) }
@@ -92,13 +93,14 @@ class TaskSheetViewModel(
                     if (repeating) {
                         seriesId = draft.seriesId
                         occurrenceDate = draft.dueDate
+                        seriesDates = week.filter { day -> day.dayOfWeek in draft.repeatDays }.toSet()
                     }
                     _state.update {
                         it.copy(
                             title = draft.title,
                             notes = draft.notes.orEmpty(),
                             dates = if (repeating) {
-                                week.filter { day -> day.dayOfWeek in draft.repeatDays }.toSet()
+                                seriesDates
                             } else {
                                 setOfNotNull(draft.dueDate)
                             },
@@ -142,6 +144,8 @@ class TaskSheetViewModel(
         when {
             on && s.dates.isEmpty() -> s
             !on && s.isSeries && s.weekly -> s.copy(weekly = false, dates = setOfNotNull(occurrenceDate))
+            // Ticking it again right away means "never mind": the series keeps its own days.
+            on && s.isSeries && !s.weekly && s.dates == setOfNotNull(occurrenceDate) -> s.copy(weekly = true, dates = seriesDates)
             else -> s.copy(weekly = on)
         }
     }

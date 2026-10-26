@@ -2,6 +2,8 @@ package com.verto.ui.tasks
 
 import androidx.lifecycle.SavedStateHandle
 import com.verto.data.ZoneProvider
+import com.verto.data.repository.GenerationGate
+import com.verto.data.repository.SeriesRepository
 import com.verto.data.repository.StepDraft
 import com.verto.data.repository.TaskDraft
 import com.verto.ui.TestZone
@@ -23,6 +25,17 @@ class TasksViewModelTest : ViewModelTest() {
         track(TasksViewModel(graph.tasks, graph.series, graph.ticker, ZoneProvider { TestZone }, graph.settings, saved))
 
     private fun oct(day: Int) = LocalDate(2026, 10, day)
+
+    @Test
+    fun failingGeneration_keepsTheListAlive() = runTest {
+        val broken = SeriesRepository(graph.store, graph.clock, graph.ids, GenerationGate { error("disk full") })
+        val vm = track(TasksViewModel(graph.tasks, broken, graph.ticker, ZoneProvider { TestZone }, graph.settings, SavedStateHandle()))
+        vm.state.first { it.list != null }
+
+        graph.tasks.save(TaskDraft(null, "Comprar ração", dueDate = oct(15)))
+
+        vm.state.first { state -> state.list!!.days.any { day -> day.items.any { it.task.title == "Comprar ração" } } }
+    }
 
     @Test
     fun opensWithThisWeek_andTodayIndex() = runTest {

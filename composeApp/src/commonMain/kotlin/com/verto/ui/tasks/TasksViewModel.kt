@@ -11,6 +11,7 @@ import com.verto.domain.rules.LogicalDay
 import com.verto.domain.rules.TaskList
 import com.verto.domain.rules.TaskListRules
 import com.verto.ui.common.Ticker
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -72,7 +73,15 @@ class TasksViewModel(
         resumes,
         tasks.observeTasks().map { rows -> rows.filter { it.isSeries }.map { it.id }.toSet() }.distinctUntilChanged(),
     ) { day, _, _ -> day.today }
-        .transform { today -> series.ensureOccurrences(today) }
+        .transform { today ->
+            // A failed generation must not take the list down with it: the next trigger tries again.
+            try {
+                series.ensureOccurrences(today)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
 
     val state: StateFlow<TasksUiState> = merge(listState(), generation)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())

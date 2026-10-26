@@ -100,9 +100,12 @@ fun TaskSheet(
         val titleFocus = remember { FocusRequester() }
         val keyboard = LocalSoftwareKeyboardController.current
         val focusManager = LocalFocusManager.current
-        LaunchedEffect(Unit) {
-            titleFocus.requestFocus()
-            keyboard?.show()
+        // Only a new task starts typing: opening one to edit is often to check a step or delete it.
+        if (args.taskId == null) {
+            LaunchedEffect(Unit) {
+                titleFocus.requestFocus()
+                keyboard?.show()
+            }
         }
 
         Column(
