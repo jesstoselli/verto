@@ -112,6 +112,23 @@ class SeriesRepositoryTest {
     }
 
     @Test
+    fun renumberingADay_leavesUntouchedOccurrencesUnqueued() = runTest {
+        val sid = series.createSeries(gym("alongar"), tueThu, start = today, today = today)
+        val tuesday = occurrenceId(sid, oct(27))
+        // A record pulled without a position forces the next add on that day to renumber it.
+        val legacy = tasks.save(TaskDraft(null, "Pagar boleto", dueDate = oct(27)))
+        graph.db.taskDao().upsert(taskDao.get(legacy)!!.copy(position = Int.MAX_VALUE))
+        // A gap in the numbering, so renumbering has to move the occurrence too.
+        graph.db.taskDao().upsert(taskDao.get(tuesday)!!.copy(position = 5))
+        graph.db.outboxDao().deleteSent(graph.db.outboxDao().all().map { it.seq })
+
+        tasks.save(TaskDraft(null, "Comprar ração", dueDate = oct(27)))
+
+        assertTrue(tuesday !in queued())
+        assertEquals(0, taskDao.get(tuesday)!!.position)
+    }
+
+    @Test
     fun pulledDoneOccurrence_winsOverGeneratedOne() = runTest {
         val sid = series.createSeries(gym("alongar"), tueThu, start = today, today = today)
         val tuesday = occurrenceId(sid, oct(27))

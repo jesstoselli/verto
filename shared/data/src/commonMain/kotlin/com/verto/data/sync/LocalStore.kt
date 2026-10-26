@@ -173,6 +173,14 @@ class WriteScope internal constructor(private val db: VertoDatabase) {
         saveIds(db, LocalStore.GENERATED, readIds(db, LocalStore.GENERATED) + task.id)
     }
 
+    /**
+     * Moves a row within its day. An untouched occurrence stays untouched: its place is local layout, and
+     * queueing it would let it overwrite a done or deleted copy on the server.
+     */
+    internal suspend fun reposition(entity: TaskEntity) {
+        if (entity.id in readIds(db, LocalStore.GENERATED)) db.taskDao().upsert(entity) else put(entity)
+    }
+
     /** Keeps the untouched set to occurrences that can still be touched, so it does not grow forever. */
     internal suspend fun keepGenerated(stillOpen: suspend (TaskEntity) -> Boolean) {
         val ids = readIds(db, LocalStore.GENERATED)

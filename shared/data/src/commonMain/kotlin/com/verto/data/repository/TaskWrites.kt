@@ -24,7 +24,7 @@ internal suspend fun WriteScope.nextPositionOn(taskDao: TaskDao, dueDate: String
         .filter { it.dueDate == dueDate && it.repeatDays == null && it.id != excludingId }
         .sortedWith(compareBy<TaskEntity> { it.position }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }.thenBy { it.id })
     day.forEachIndexed { index, row ->
-        if (row.position != index) put(row.copy(position = index, updatedAt = nowMs))
+        if (row.position != index) reposition(row.copy(position = index, updatedAt = nowMs))
     }
     return day.size
 }
