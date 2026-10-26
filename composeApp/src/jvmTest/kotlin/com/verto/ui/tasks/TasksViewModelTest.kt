@@ -19,7 +19,7 @@ import kotlin.test.assertTrue
 class TasksViewModelTest : ViewModelTest() {
 
     private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) =
-        track(TasksViewModel(graph.tasks, graph.scheduler, graph.upkeep, graph.ticker, ZoneProvider { TestZone }, graph.settings, saved))
+        track(TasksViewModel(graph.tasks, graph.categories, graph.scheduler, graph.upkeep, graph.ticker, ZoneProvider { TestZone }, graph.settings, saved))
 
     private fun oct(day: Int) = LocalDate(2026, 10, day)
 
@@ -231,5 +231,16 @@ class TasksViewModelTest : ViewModelTest() {
         graph.series.stopSeries(seriesId, oct(23))
 
         vm.state.first { state -> state.list?.days?.flatMap { it.items }?.single { it.task.dueDate == oct(22) }?.repeating == false }
+    }
+
+    @Test
+    fun categoryColours_followTheCategories() = runTest {
+        val work = graph.categories.save(null, "Trabalho", com.verto.domain.model.CategoryColor.Violet)
+        val vm = viewModel()
+        assertEquals(com.verto.domain.model.CategoryColor.Violet, vm.state.first { work in it.categoryColors }.categoryColors[work])
+
+        graph.categories.delete(work)
+
+        vm.state.first { work !in it.categoryColors }
     }
 }

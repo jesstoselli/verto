@@ -33,6 +33,7 @@ class TaskSheetViewModelTest : ViewModelTest() {
     private fun viewModel(args: TaskSheetArgs) = track(
         TaskSheetViewModel(
             args, today, graph.tasks, graph.series, graph.inbox,
+            categories = graph.categories,
             settings = graph.settings,
             permission = { notificationsAllowed },
             reminders = graph.scheduler,
@@ -406,6 +407,35 @@ class TaskSheetViewModelTest : ViewModelTest() {
         assertEquals(id, occurrences.first().id)
         assertEquals(stretch, graph.tasks.draftFor(id)!!.steps.first().id)
         assertTrue(graph.tasks.observeAllSteps().first().single { it.id == stretch }.doneAt != null)
+    }
+
+    @Test
+    fun category_savesWithTheTask_andTappingAgainClearsIt() = runTest {
+        val work = graph.categories.save(null, "Trabalho", com.verto.domain.model.CategoryColor.Violet)
+        val vm = viewModel(TaskSheetArgs(initialDate = day))
+        assertEquals(listOf("Trabalho"), vm.state.first { it.categories.isNotEmpty() }.categories.map { it.name })
+        vm.setTitle("Relatório")
+
+        vm.toggleCategory(work)
+        assertEquals(work, vm.state.value.categoryId)
+        vm.toggleCategory(work)
+        assertEquals(null, vm.state.value.categoryId)
+        vm.toggleCategory(work)
+
+        vm.save()
+
+        vm.state.first { it.saved }
+        assertEquals(work, graph.tasks.draftFor(graph.tasks.observeTasks().first().single().id)!!.categoryId)
+    }
+
+    @Test
+    fun editing_loadsTheCategory() = runTest {
+        val work = graph.categories.save(null, "Trabalho", com.verto.domain.model.CategoryColor.Violet)
+        val id = graph.tasks.save(TaskDraft(null, "Relatório", dueDate = day, categoryId = work))
+
+        val vm = viewModel(TaskSheetArgs(taskId = id, initialDate = null))
+
+        assertEquals(work, vm.state.first { it.title.isNotEmpty() }.categoryId)
     }
 
     @Test

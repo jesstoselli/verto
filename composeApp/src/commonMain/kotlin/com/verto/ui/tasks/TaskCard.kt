@@ -74,6 +74,8 @@ fun TaskCard(
     onToggleStep: (String) -> Unit,
     handleModifier: Modifier,
     modifier: Modifier = Modifier,
+    /** The category's colour, or the neutral one: drawn on the fold and the progress stripe. */
+    accent: Color = TaskAccent,
 ) {
     val task = item.task
     val done = task.doneAt != null
@@ -81,13 +83,13 @@ fun TaskCard(
     FoldedSurface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (done) 0.58f else 1f),
-        foldColor = TaskAccent.copy(alpha = if (done) 0.22f else 0.55f),
+        foldColor = accent.copy(alpha = if (done) 0.22f else 0.55f),
         foldSize = 14.dp,
         cornerRadius = 6.dp,
         border = if (overdue) BorderStroke(1.dp, coral.coral.copy(alpha = 0.35f)) else null,
     ) {
         Row(Modifier.height(IntrinsicSize.Min).alpha(if (done) 0.68f else 1f)) {
-            ProgressStripe(item.progress, muted = done)
+            ProgressStripe(item.progress, muted = done, accent = accent)
             Column(Modifier.weight(1f)) {
                 Row(
                     Modifier.fillMaxWidth().padding(end = 8.dp),
@@ -195,7 +197,7 @@ fun TaskCard(
 }
 
 @Composable
-private fun ProgressStripe(progress: Float, muted: Boolean) {
+private fun ProgressStripe(progress: Float, muted: Boolean, accent: Color) {
     Box(
         Modifier
             .width(6.dp)
@@ -208,7 +210,7 @@ private fun ProgressStripe(progress: Float, muted: Boolean) {
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .fillMaxHeight(progress.coerceIn(0f, 1f))
-                    .background(TaskAccent.copy(alpha = if (muted) 0.3f else 1f)),
+                    .background(accent.copy(alpha = if (muted) 0.3f else 1f)),
             )
         }
     }

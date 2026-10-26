@@ -127,6 +127,8 @@ fun VertoChoice(
     modifier: Modifier = Modifier,
     /** Secondary text after the label, set smaller, like the time on a reminder pill. */
     detail: String? = null,
+    /** Drawn before the label, like a category's colour. */
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val textColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     FoldedSurface(
@@ -144,6 +146,7 @@ fun VertoChoice(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            leading?.invoke()
             Text(label, style = MaterialTheme.typography.labelLarge, color = textColor)
             if (detail != null) Text(detail, style = MaterialTheme.typography.labelSmall, color = textColor)
         }

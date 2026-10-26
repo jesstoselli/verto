@@ -3,6 +3,7 @@ package com.verto.ui.tasks
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.verto.data.reminders.ReminderScheduler
+import com.verto.data.repository.CategoryRepository
 import com.verto.data.repository.InboxRepository
 import com.verto.data.repository.SeriesRepository
 import com.verto.data.repository.StepDraft
@@ -10,6 +11,7 @@ import com.verto.data.repository.TaskDraft
 import com.verto.data.repository.TaskRepository
 import com.verto.domain.SettingsSource
 import com.verto.domain.model.InboxState
+import com.verto.domain.model.Category
 import com.verto.domain.model.ReminderPeriod
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +38,9 @@ data class TaskSheetState(
     val dates: Set<LocalDate>,
     val urgent: Boolean,
     val reminders: Set<ReminderPeriod> = emptySet(),
+    val categoryId: String? = null,
+    /** Her categories, for the pills; kept current while the sheet is open. */
+    val categories: List<Category> = emptyList(),
     /** Read once when the sheet opens; Ajustes cannot change while the sheet covers the screen. */
     val reminderTimes: Map<ReminderPeriod, LocalTime> = emptyMap(),
     val steps: List<String>,
@@ -71,6 +76,7 @@ class TaskSheetViewModel(
     private val tasks: TaskRepository,
     private val series: SeriesRepository,
     private val inbox: InboxRepository,
+    categories: CategoryRepository,
     settings: SettingsSource,
     private val permission: NotificationPermission,
     private val reminders: ReminderScheduler,
@@ -103,6 +109,7 @@ class TaskSheetViewModel(
     val state: StateFlow<TaskSheetState> = _state.asStateFlow()
 
     init {
+        viewModelScope.launch { categories.observeCategories().collect { list -> _state.update { it.copy(categories = list) } } }
         val id = args.taskId
         if (id != null) {
             viewModelScope.launch {
@@ -132,6 +139,7 @@ class TaskSheetViewModel(
                             isSeries = repeating,
                             urgent = draft.urgent,
                             reminders = draft.reminders,
+                            categoryId = draft.categoryId,
                             steps = draft.steps.map { step -> step.title },
                             dirty = false,
                         )
@@ -177,6 +185,9 @@ class TaskSheetViewModel(
     }
 
     fun toggleUrgent() = change { it.copy(urgent = !it.urgent) }
+
+    /** One category at most; tapping the selected one leaves the task uncategorised. */
+    fun toggleCategory(id: String) = change { s -> s.copy(categoryId = if (s.categoryId == id) null else id) }
 
     fun toggleReminder(period: ReminderPeriod) = change { s ->
         s.copy(reminders = if (period in s.reminders) s.reminders - period else s.reminders + period)
@@ -226,6 +237,7 @@ class TaskSheetViewModel(
                     dueDate = current.dates.minOrNull(),
                     urgent = current.urgent,
                     reminders = current.reminders,
+                    categoryId = current.categoryId,
                     steps = steps,
                     seriesId = seriesId,
                 )

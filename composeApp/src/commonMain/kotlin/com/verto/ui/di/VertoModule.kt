@@ -22,7 +22,7 @@ val vertoModule = module {
     viewModelOf(::AccountViewModel)
     viewModelOf(::InboxViewModel)
     viewModelOf(::TasksViewModel)
-    viewModel { (args: TaskSheetArgs, today: LocalDate) -> TaskSheetViewModel(args, today, get(), get(), get(), get(), get(), get()) }
+    viewModel { (args: TaskSheetArgs, today: LocalDate) -> TaskSheetViewModel(args, today, get(), get(), get(), get(), get(), get(), get()) }
     viewModelOf(::SettingsViewModel)
     viewModelOf(::CategoriesViewModel)
 }

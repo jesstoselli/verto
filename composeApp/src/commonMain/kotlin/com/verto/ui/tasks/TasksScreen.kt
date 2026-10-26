@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -67,6 +68,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.LocalDate
 import org.koin.compose.viewmodel.koinViewModel
+import com.verto.ui.theme.uncategorisedColor
+import com.verto.ui.theme.swatch
 import com.verto.ui.common.FoldedSurface
 
 /** One emitted LazyColumn row; [section] lets the scroll position name the day at the top. */
@@ -121,6 +124,8 @@ private fun dayRows(list: TaskList, reorder: ReorderState): List<DayRow> = build
 @Composable
 fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val neutral = uncategorisedColor()
+    val accentOf: (TaskItem) -> Color = { item -> item.task.categoryId?.let { state.categoryColors[it] }?.swatch() ?: neutral }
     LifecycleResumeEffect(viewModel) {
         viewModel.onResume()
         onPauseOrDispose { }
@@ -281,6 +286,7 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
                                     onDrop = onReorder,
                                     viewModel = viewModel,
                                     onOpen = { openSheet(row.item.task.id, null) },
+                                    accent = accentOf(row.item),
                                 )
                             }
                         }
@@ -320,6 +326,7 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
                                     onDrop = onReorder,
                                     viewModel = viewModel,
                                     onOpen = { openSheet(item.task.id, null) },
+                                    accent = accentOf(item),
                                 )
                             }
                         }
@@ -432,6 +439,7 @@ private fun LazyItemScope.ReorderableCard(
     onDrop: (List<String>) -> Unit,
     viewModel: TasksViewModel,
     onOpen: () -> Unit,
+    accent: Color,
 ) {
     val id = item.task.id
     val dragged = reorder.draggedId == id
@@ -468,6 +476,7 @@ private fun LazyItemScope.ReorderableCard(
         onToggleStep = viewModel::toggleStep,
         handleModifier = handle,
         modifier = placement.padding(vertical = 4.dp),
+        accent = accent,
     )
 }
 

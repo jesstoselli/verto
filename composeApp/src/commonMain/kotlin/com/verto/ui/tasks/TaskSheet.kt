@@ -54,6 +54,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.verto.ui.theme.UrgentCoral
 import com.verto.ui.theme.UrgentCoralLight
 import com.verto.ui.theme.fieldText
+import com.verto.ui.theme.swatch
+import com.verto.ui.common.ColorDot
 import com.verto.ui.common.FoldedSurface
 import com.verto.ui.common.VertoCheck
 import com.verto.ui.common.VertoChoice
@@ -187,6 +189,20 @@ fun TaskSheet(
 
                 if (state.dates.isNotEmpty()) {
                     WeeklyRow(weekly = state.weekly, onChange = viewModel::setWeekly)
+                }
+
+                if (state.categories.isNotEmpty()) {
+                    SectionLabel("Categoria")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.categories.forEach { category ->
+                            VertoChoice(
+                                label = category.name,
+                                selected = category.id == state.categoryId,
+                                onClick = { viewModel.toggleCategory(category.id) },
+                                leading = { ColorDot(category.color.swatch()) },
+                            )
+                        }
+                    }
                 }
 
                 UrgentRow(urgent = state.urgent, onToggle = viewModel::toggleUrgent)

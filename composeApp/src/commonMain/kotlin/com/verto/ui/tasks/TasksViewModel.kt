@@ -6,9 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.verto.data.DailyUpkeep
 import com.verto.data.ZoneProvider
 import com.verto.data.reminders.ReminderScheduler
+import com.verto.data.repository.CategoryRepository
 import com.verto.data.repository.TaskRepository
 import com.verto.domain.SettingsSource
 import com.verto.domain.rules.LogicalDay
+import com.verto.domain.model.CategoryColor
 import com.verto.domain.rules.TaskList
 import com.verto.domain.rules.TaskListRules
 import com.verto.ui.common.Ticker
@@ -38,6 +40,8 @@ data class TasksUiState(
     val list: TaskList? = null,
     val tab: TasksTab = TasksTab.Days,
     val expanded: Set<String> = emptySet(),
+    /** Live categories only: a task pointing at a deleted one finds nothing here and shows as uncategorised. */
+    val categoryColors: Map<String, CategoryColor> = emptyMap(),
 )
 
 private data class DayClock(val now: Instant, val zone: TimeZone, val dayStartsAt: LocalTime) {
@@ -46,6 +50,7 @@ private data class DayClock(val now: Instant, val zone: TimeZone, val dayStartsA
 
 class TasksViewModel(
     private val tasks: TaskRepository,
+    private val categories: CategoryRepository,
     private val reminders: ReminderScheduler,
     private val upkeep: DailyUpkeep,
     ticker: Ticker,
@@ -87,16 +92,22 @@ class TasksViewModel(
         }
 
     private fun listState(): Flow<TasksUiState> = combine(
-        combine(tasks.observeTasks(), tasks.observeDeletedOccurrences(), ::Pair),
+        combine(
+            tasks.observeTasks(),
+            tasks.observeDeletedOccurrences(),
+            categories.observeCategories().map { list -> list.associate { it.id to it.color } },
+            ::Triple,
+        ),
         tasks.observeAllSteps(),
         clock,
         tab,
         expanded,
-    ) { (taskRows, deleted), steps, day, selected, open ->
+    ) { (taskRows, deleted, categoryColors), steps, day, selected, open ->
         TasksUiState(
             list = TaskListRules.build(taskRows, steps, day.now, day.zone, day.dayStartsAt, deleted),
             tab = selected,
             expanded = open,
+            categoryColors = categoryColors,
         )
     }
 

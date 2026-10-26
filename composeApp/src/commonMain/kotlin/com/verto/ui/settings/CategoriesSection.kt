@@ -1,7 +1,6 @@
 package com.verto.ui.settings
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.verto.domain.model.CategoryColor
+import com.verto.ui.common.ColorDot
 import com.verto.ui.common.EditorSection
 import com.verto.ui.common.FoldedSurface
 import com.verto.ui.common.Hint
@@ -160,9 +160,4 @@ private fun Swatch(color: CategoryColor, selected: Boolean, onClick: () -> Unit)
             }
         }
     }
-}
-
-@Composable
-fun ColorDot(color: Color, modifier: Modifier = Modifier) {
-    Box(modifier.size(14.dp).background(color, MaterialTheme.shapes.extraSmall))
 }
