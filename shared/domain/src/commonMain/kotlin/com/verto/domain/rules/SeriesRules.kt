@@ -14,12 +14,12 @@ object SeriesRules {
     fun isPastOccurrence(task: Task, today: LocalDate): Boolean =
         task.seriesId != null && task.dueDate?.let { it < today } == true
 
-    /** Dates in [today, today + window) on the series' weekdays, on or after start, before end (if any). */
+    /** Dates in [today, today + window) the series lands on, on or after its start. */
     fun windowDates(repeat: Repeat, today: LocalDate, window: Int = TaskListRules.WEEK_DAYS): List<LocalDate> {
         // A stopped series has nothing left to generate, even if `end` lies beyond the window.
         if (!repeat.active) return emptyList()
         return (0 until window)
             .map { today.plus(it, DateTimeUnit.DAY) }
-            .filter { it.dayOfWeek in repeat.days && it >= repeat.start }
+            .filter { repeat.matches(it) }
     }
 }

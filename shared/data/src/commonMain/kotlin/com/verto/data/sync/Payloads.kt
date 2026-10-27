@@ -47,6 +47,8 @@ internal data class TaskPayload(
     val seriesId: String? = null,
     val reminders: List<String>? = null,
     val categoryId: String? = null,
+    val repeatKind: String? = null,
+    val repeatEvery: Int? = null,
 )
 
 @Serializable
@@ -71,6 +73,8 @@ internal fun TaskEntity.toPayload() = TaskPayload(
     seriesStart, seriesEnd, seriesId,
     reminders = WireLists.columnToReminderWires(reminders).ifEmpty { null },
     categoryId = categoryId,
+    repeatKind = repeatKind,
+    repeatEvery = repeatEvery,
 )
 
 internal fun StepEntity.toPayload() =

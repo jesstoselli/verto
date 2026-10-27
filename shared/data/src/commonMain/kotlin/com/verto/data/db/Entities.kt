@@ -38,6 +38,9 @@ data class TaskEntity(
     // Wire values like "morning,evening"; null or "" means none.
     @ColumnInfo(defaultValue = "NULL") val reminders: String? = null,
     @ColumnInfo(defaultValue = "NULL") val categoryId: String? = null,
+    // Series records only: RepeatKind wire value (null = weekly) and the N of "a cada N dias".
+    @ColumnInfo(defaultValue = "NULL") val repeatKind: String? = null,
+    @ColumnInfo(defaultValue = "NULL") val repeatEvery: Int? = null,
 )
 
 // routineId, plan and energy are legacy columns: new writes leave them null / "low", but the table keeps them.

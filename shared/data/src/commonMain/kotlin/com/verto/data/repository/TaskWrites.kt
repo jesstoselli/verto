@@ -98,6 +98,8 @@ internal suspend fun WriteScope.writeTask(
                 seriesStart = existing.seriesStart,
                 seriesEnd = existing.seriesEnd,
                 seriesId = existing.seriesId,
+                repeatKind = existing.repeatKind,
+                repeatEvery = existing.repeatEvery,
             )
         } else {
             entity

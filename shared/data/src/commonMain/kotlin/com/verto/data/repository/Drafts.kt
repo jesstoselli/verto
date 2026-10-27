@@ -1,6 +1,7 @@
 package com.verto.data.repository
 
 import com.verto.domain.model.ReminderPeriod
+import com.verto.domain.model.RepeatKind
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 
@@ -20,4 +21,6 @@ data class TaskDraft(
     /** Read-only on load: the series an occurrence belongs to, and that series' weekdays. */
     val seriesId: String? = null,
     val repeatDays: Set<DayOfWeek> = emptySet(),
+    val repeatKind: RepeatKind = RepeatKind.Weekly,
+    val repeatEvery: Int = 1,
 )

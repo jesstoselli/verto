@@ -38,6 +38,19 @@ class RemoteDecoderTest {
     }
 
     @Test
+    fun flexibleRepeat_survivesTheTrip_andAnOldSeriesReadsAsWeekly() {
+        val monthly = TaskEntity("s", "Pagar luz", null, null, null, false, null, 4_000, null, repeatDays = "6", seriesStart = "2026-10-10", repeatKind = "monthly")
+        val everyThree = TaskEntity("e", "Regar", null, null, null, false, null, 4_000, null, repeatDays = "5", seriesStart = "2026-10-23", repeatKind = "everyNDays", repeatEvery = 3)
+
+        assertEquals(monthly, roundTrip("task", "s", SyncJson.encodeToString(monthly.toPayload()), null))
+        assertEquals(everyThree, roundTrip("task", "e", SyncJson.encodeToString(everyThree.toPayload()), null))
+
+        val old = roundTrip<TaskEntity>("task", "o", """{"title":"Academia","repeatDays":[2,4],"seriesStart":"2026-10-01"}""", null)
+        assertEquals(null, old.repeatKind)
+        assertEquals(null, old.repeatEvery)
+    }
+
+    @Test
     fun legacyPinnedRecord_landsOnToday() {
         val task = roundTrip<TaskEntity>("task", "t", """{"title":"x","pinnedToToday":true}""", null)
 

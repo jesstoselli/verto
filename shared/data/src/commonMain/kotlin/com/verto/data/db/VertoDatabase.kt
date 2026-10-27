@@ -19,7 +19,7 @@ import androidx.sqlite.execSQL
         OutboxEntity::class,
         SyncStateEntity::class,
     ],
-    version = 9,
+    version = 10,
     // Phones already hold real data in version 1: auto-migrations only, never a destructive fallback.
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -30,6 +30,7 @@ import androidx.sqlite.execSQL
         AutoMigration(from = 6, to = 7),
         AutoMigration(from = 7, to = 8),
         AutoMigration(from = 8, to = 9),
+        AutoMigration(from = 9, to = 10),
     ],
 )
 @ConstructedBy(VertoDatabaseConstructor::class)

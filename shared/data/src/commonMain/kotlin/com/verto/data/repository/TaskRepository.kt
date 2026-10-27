@@ -6,6 +6,7 @@ import com.verto.data.isSeries
 import com.verto.data.sync.LocalStore
 import com.verto.data.toDomain
 import com.verto.data.WireLists
+import com.verto.domain.model.RepeatKind
 import com.verto.domain.model.Step
 import com.verto.domain.model.Task
 import com.verto.domain.rules.TaskRules
@@ -32,6 +33,7 @@ class TaskRepository(
 
     suspend fun draftFor(id: String): TaskDraft? {
         val row = taskDao.get(id)?.takeIf { it.deletedAt == null } ?: return null
+        val repeat = row.seriesId?.let { taskDao.get(it) }?.toDomain()?.repeat
         return TaskDraft(
             id = row.id,
             title = row.title,
@@ -43,7 +45,9 @@ class TaskRepository(
             steps = stepDao.forTask(id).map { StepDraft(it.id, it.title) },
             done = row.doneAt != null,
             seriesId = row.seriesId,
-            repeatDays = row.seriesId?.let { taskDao.get(it) }?.toDomain()?.repeat?.days.orEmpty(),
+            repeatDays = repeat?.days.orEmpty(),
+            repeatKind = repeat?.kind ?: RepeatKind.Weekly,
+            repeatEvery = repeat?.every ?: 1,
         )
     }
 

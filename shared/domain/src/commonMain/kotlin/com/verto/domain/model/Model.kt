@@ -1,7 +1,12 @@
 package com.verto.domain.model
 
 import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.daysUntil
+import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import kotlin.time.Instant
 
 enum class InboxSource { Widget, Tile, Share, App }
@@ -43,12 +48,57 @@ enum class ReminderPeriod(val wire: String) {
     Evening("evening"),
 }
 
+enum class RepeatKind(val wire: String) {
+    Weekly("weekly"),
+    Biweekly("biweekly"),
+    Weekdays("weekdays"),
+    Monthly("monthly"),
+    EveryNDays("everyNDays"),
+    ;
+
+    companion object {
+        // Absent or unknown (a newer client's kind) reads as weekly, which is what every older series is.
+        fun fromWire(wire: String?): RepeatKind = entries.firstOrNull { it.wire == wire } ?: Weekly
+    }
+}
+
+/**
+ * [days] are the weekdays for the weekly kinds. Monthly and every-N-days series go by [start] alone and
+ * keep its weekday in [days] only as the "still repeating" mark that stopping clears.
+ */
 data class Repeat(
     val days: Set<DayOfWeek>,
     val start: LocalDate,
     val end: LocalDate? = null,
+    val kind: RepeatKind = RepeatKind.Weekly,
+    /** The N of "a cada N dias"; 1 for every other kind. */
+    val every: Int = 1,
 ) {
     val active: Boolean get() = days.isNotEmpty() && end == null
+
+    /** Whether the series lands on [date], ignoring whether it is still active. */
+    fun matches(date: LocalDate): Boolean {
+        if (date < start) return false
+        return when (kind) {
+            RepeatKind.Weekly, RepeatKind.Weekdays -> date.dayOfWeek in days
+            RepeatKind.Biweekly -> date.dayOfWeek in days && (mondayOf(start).daysUntil(mondayOf(date)) / 7) % 2 == 0
+            RepeatKind.Monthly -> date.day == minOf(start.day, lengthOfMonth(date))
+            RepeatKind.EveryNDays -> start.daysUntil(date) % every.coerceAtLeast(1) == 0
+        }
+    }
+
+    companion object {
+        val WORK_WEEK: Set<DayOfWeek> = setOf(
+            DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY,
+        )
+
+        private fun mondayOf(date: LocalDate): LocalDate = date.minus(date.dayOfWeek.isoDayNumber - 1, DateTimeUnit.DAY)
+
+        private fun lengthOfMonth(date: LocalDate): Int {
+            val first = LocalDate(date.year, date.month, 1)
+            return first.daysUntil(first.plus(1, DateTimeUnit.MONTH))
+        }
+    }
 }
 
 data class Step(

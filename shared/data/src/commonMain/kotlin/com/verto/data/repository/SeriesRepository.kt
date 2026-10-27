@@ -11,6 +11,8 @@ import com.verto.data.sync.LOW_ENERGY
 import com.verto.data.sync.LocalStore
 import com.verto.data.sync.WriteScope
 import com.verto.data.toDomain
+import com.verto.domain.model.Repeat
+import com.verto.domain.model.RepeatKind
 import com.verto.domain.rules.SeriesRules
 import com.verto.domain.rules.TaskListRules
 import com.verto.domain.rules.TaskRules
@@ -66,17 +68,24 @@ class SeriesRepository(
     }
 
     /** [start] is the earliest date she picked; the series never generates before it. */
-    suspend fun createSeries(draft: TaskDraft, days: Set<DayOfWeek>, start: LocalDate, today: LocalDate): String {
+    suspend fun createSeries(
+        draft: TaskDraft,
+        days: Set<DayOfWeek>,
+        start: LocalDate,
+        today: LocalDate,
+        kind: RepeatKind = RepeatKind.Weekly,
+        every: Int = 1,
+    ): String {
         require(draft.title.isNotBlank()) { "A task needs a title" }
         require(days.isNotEmpty()) { "A series needs at least one weekday" }
         val id = ids.newId()
         val nowMs = clock.now().toEpochMilliseconds()
-        store.write { newSeries(id, draft, days, start, nowMs) }
+        store.write { newSeries(id, draft, rule(days, start, kind, every), nowMs) }
         ensureOccurrences(today)
         return id
     }
 
-    private suspend fun WriteScope.newSeries(id: String, draft: TaskDraft, days: Set<DayOfWeek>, start: LocalDate, nowMs: Long) {
+    private suspend fun WriteScope.newSeries(id: String, draft: TaskDraft, repeat: Repeat, nowMs: Long) {
         put(
             TaskEntity(
                 id = id,
@@ -89,10 +98,12 @@ class SeriesRepository(
                 updatedAt = nowMs,
                 deletedAt = null,
                 urgent = draft.urgent,
-                repeatDays = WireLists.daysToColumn(days),
+                repeatDays = WireLists.daysToColumn(repeat.days),
                 reminders = WireLists.remindersToColumn(draft.reminders),
                 categoryId = draft.categoryId,
-                seriesStart = start.toString(),
+                seriesStart = repeat.start.toString(),
+                repeatKind = repeat.kindColumn(),
+                repeatEvery = repeat.everyColumn(),
             ),
         )
         mergeSteps(id, draft.stepTitles(), nowMs)
@@ -104,14 +115,22 @@ class SeriesRepository(
      * That day's generated id gets a tombstone so no twin appears. It is queued, unlike a generated row:
      * another phone generates that id too, and only the pulled tombstone stops it there.
      */
-    suspend fun convertToSeries(taskId: String, draft: TaskDraft, days: Set<DayOfWeek>, start: LocalDate, today: LocalDate): String {
+    suspend fun convertToSeries(
+        taskId: String,
+        draft: TaskDraft,
+        days: Set<DayOfWeek>,
+        start: LocalDate,
+        today: LocalDate,
+        kind: RepeatKind = RepeatKind.Weekly,
+        every: Int = 1,
+    ): String {
         require(draft.title.isNotBlank()) { "A task needs a title" }
         require(days.isNotEmpty()) { "A series needs at least one weekday" }
         val id = ids.newId()
         val now = clock.now()
         val nowMs = now.toEpochMilliseconds()
         store.write {
-            newSeries(id, draft, days, start, nowMs)
+            newSeries(id, draft, rule(days, start, kind, every), nowMs)
             writeTask(taskDao, stepDao, ids, draft.copy(dueDate = start), taskId, now)
             val task = taskDao.get(taskId) ?: return@write
             put(task.copy(seriesId = id))
@@ -128,7 +147,19 @@ class SeriesRepository(
         return id
     }
 
-    suspend fun saveSeries(occurrenceId: String, draft: TaskDraft, days: Set<DayOfWeek>, today: LocalDate) {
+    /**
+     * [start] matters only for the kinds that count from a date (monthly, every N days): editing one to a new
+     * date restarts its count there. The weekly kinds keep the series' original start.
+     */
+    suspend fun saveSeries(
+        occurrenceId: String,
+        draft: TaskDraft,
+        days: Set<DayOfWeek>,
+        today: LocalDate,
+        kind: RepeatKind = RepeatKind.Weekly,
+        every: Int = 1,
+        start: LocalDate? = null,
+    ) {
         require(draft.title.isNotBlank()) { "A task needs a title" }
         require(days.isNotEmpty()) { "A series needs at least one weekday" }
         val now = clock.now()
@@ -140,11 +171,26 @@ class SeriesRepository(
         store.write {
             val seriesId = taskDao.get(occurrenceId)?.seriesId ?: draft.seriesId ?: return@write
             val series = taskDao.get(seriesId) ?: return@write
-            val oldDays = series.toDomain().repeat?.days.orEmpty()
-            put(series.copy(title = title, notes = notes, urgent = draft.urgent, repeatDays = WireLists.daysToColumn(days), reminders = reminders, categoryId = draft.categoryId, updatedAt = nowMs))
+            val oldStart = series.seriesStart?.let { LocalDate.parse(it) } ?: today
+            val countsFromStart = kind == RepeatKind.Monthly || kind == RepeatKind.EveryNDays
+            val repeat = rule(days, if (countsFromStart && start != null) start else oldStart, kind, every)
+            put(
+                series.copy(
+                    title = title,
+                    notes = notes,
+                    urgent = draft.urgent,
+                    repeatDays = WireLists.daysToColumn(repeat.days),
+                    seriesStart = repeat.start.toString(),
+                    repeatKind = repeat.kindColumn(),
+                    repeatEvery = repeat.everyColumn(),
+                    reminders = reminders,
+                    categoryId = draft.categoryId,
+                    updatedAt = nowMs,
+                ),
+            )
             mergeSteps(seriesId, titles, nowMs)
             for (occurrence in pendingFrom(seriesId, today)) {
-                if (LocalDate.parse(occurrence.dueDate!!).dayOfWeek !in days) {
+                if (!repeat.matches(LocalDate.parse(occurrence.dueDate!!))) {
                     tombstone(occurrence, nowMs)
                     setRemovedByEdit(removedByEdit() + occurrence.id)
                     continue
@@ -155,18 +201,18 @@ class SeriesRepository(
                 val doneAt = TaskRules.doneAtAfterStepChange(updated.toDomain(), steps.map { it.toDomain() }, now)
                 put(updated.copy(doneAt = doneAt?.toEpochMilliseconds()))
             }
-            revive(seriesId, days - oldDays, title, notes, draft.urgent, reminders, draft.categoryId, titles, today, nowMs)
+            revive(seriesId, repeat, title, notes, draft.urgent, reminders, draft.categoryId, titles, today, nowMs)
         }
         ensureOccurrences(today)
     }
 
     /**
-     * A weekday dropped and then picked again: its tombstoned occurrences block generation by id, so they
-     * are brought back from the template instead. Queued, since the tombstone already reached the server.
+     * A day dropped by an edit and then brought back by another: its tombstoned occurrence blocks generation
+     * by id, so it is revived from the template instead. Queued, since the tombstone already reached the server.
      */
     private suspend fun WriteScope.revive(
         seriesId: String,
-        added: Set<DayOfWeek>,
+        repeat: Repeat,
         title: String,
         notes: String?,
         urgent: Boolean,
@@ -182,7 +228,7 @@ class SeriesRepository(
             val row = taskDao.get(id)?.takeIf { it.deletedAt != null } ?: continue
             val date = row.dueDate?.let { LocalDate.parse(it) } ?: continue
             if (date < today) continue
-            if (row.seriesId != seriesId || date !in window || date.dayOfWeek !in added) {
+            if (row.seriesId != seriesId || date !in window || !repeat.matches(date)) {
                 stillRelevant += id
                 continue
             }
@@ -334,6 +380,18 @@ class SeriesRepository(
         updatedAt = nowMs,
         deletedAt = null,
     )
+
+    /** Kinds that count from a date keep only the start's weekday, as the mark that stopping clears. */
+    private fun rule(days: Set<DayOfWeek>, start: LocalDate, kind: RepeatKind, every: Int) = when (kind) {
+        RepeatKind.Weekly, RepeatKind.Biweekly -> Repeat(days, start, kind = kind)
+        RepeatKind.Weekdays -> Repeat(Repeat.WORK_WEEK, start, kind = kind)
+        RepeatKind.Monthly -> Repeat(setOf(start.dayOfWeek), start, kind = kind)
+        RepeatKind.EveryNDays -> Repeat(setOf(start.dayOfWeek), start, kind = kind, every = every.coerceIn(2, 30))
+    }
+
+    private fun Repeat.kindColumn(): String? = kind.takeIf { it != RepeatKind.Weekly }?.wire
+
+    private fun Repeat.everyColumn(): Int? = every.takeIf { kind == RepeatKind.EveryNDays }
 
     private fun TaskDraft.stepTitles(): List<String> = steps.map { it.title.trim() }.filter { it.isNotEmpty() }
 

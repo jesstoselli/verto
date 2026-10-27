@@ -5,10 +5,12 @@ import com.verto.data.DeterministicIds
 import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
 import com.verto.data.localAt
+import com.verto.data.toDomain
 import com.verto.data.sync.RemoteChange
 import com.verto.data.sync.SyncJson
 import com.verto.data.sync.toPayload
 import com.verto.domain.model.ReminderPeriod
+import com.verto.domain.model.RepeatKind
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -487,5 +489,55 @@ class SeriesRepositoryTest {
 
         val copies = series.saveCopies(TaskDraft(null, "Feira", categoryId = "home"), setOf(oct(24), oct(31)))
         assertEquals(listOf("home", "home"), copies.map { taskDao.get(it)!!.categoryId })
+    }
+
+    @Test
+    fun createSeries_monthly_generatesOnlyItsDayInTheWindow() = runTest {
+        val sid = series.createSeries(TaskDraft(null, "Pagar luz"), setOf(oct(25).dayOfWeek), start = oct(25), today = today, kind = RepeatKind.Monthly)
+
+        assertEquals(listOf("2026-10-25"), liveOccurrences(sid).map { it.dueDate })
+        val record = taskDao.get(sid)!!
+        assertEquals("monthly", record.repeatKind)
+        assertEquals(RepeatKind.Monthly, record.toDomain().repeat!!.kind)
+    }
+
+    @Test
+    fun createSeries_everyNDays_keepsItsInterval() = runTest {
+        val sid = series.createSeries(TaskDraft(null, "Regar"), setOf(today.dayOfWeek), start = today, today = today, kind = RepeatKind.EveryNDays, every = 3)
+
+        assertEquals(listOf("2026-10-23", "2026-10-26", "2026-10-29"), liveOccurrences(sid).map { it.dueDate })
+        assertEquals(3, taskDao.get(sid)!!.repeatEvery)
+    }
+
+    @Test
+    fun saveSeries_weeklyToEveryOtherWeek_dropsTheOffWeek() = runTest {
+        // Fri 23/10, Tue 27/10, Thu 29/10 are generated; every other week from 23/10 skips the week of 26/10.
+        val sid = series.createSeries(gym(), setOf(DayOfWeek.FRIDAY, DayOfWeek.TUESDAY), start = today, today = today)
+        val open = liveOccurrences(sid).first().id
+
+        series.saveSeries(open, gym(), setOf(DayOfWeek.FRIDAY, DayOfWeek.TUESDAY), today, kind = RepeatKind.Biweekly)
+
+        assertEquals(listOf("2026-10-23"), liveOccurrences(sid).map { it.dueDate })
+        assertEquals("biweekly", taskDao.get(sid)!!.repeatKind)
+    }
+
+    @Test
+    fun saveSeries_backToWeekly_bringsTheDroppedDaysBack() = runTest {
+        val sid = series.createSeries(gym(), setOf(DayOfWeek.FRIDAY, DayOfWeek.TUESDAY), start = today, today = today)
+        val open = liveOccurrences(sid).first().id
+        series.saveSeries(open, gym(), setOf(DayOfWeek.FRIDAY, DayOfWeek.TUESDAY), today, kind = RepeatKind.Biweekly)
+
+        series.saveSeries(open, gym(), setOf(DayOfWeek.FRIDAY, DayOfWeek.TUESDAY), today)
+
+        assertEquals(listOf("2026-10-23", "2026-10-27"), liveOccurrences(sid).map { it.dueDate })
+    }
+
+    @Test
+    fun draftFor_anOccurrence_carriesTheSeriesKind() = runTest {
+        val sid = series.createSeries(TaskDraft(null, "Regar"), setOf(today.dayOfWeek), start = today, today = today, kind = RepeatKind.EveryNDays, every = 3)
+
+        val draft = tasks.draftFor(liveOccurrences(sid).first().id)!!
+        assertEquals(RepeatKind.EveryNDays, draft.repeatKind)
+        assertEquals(3, draft.repeatEvery)
     }
 }

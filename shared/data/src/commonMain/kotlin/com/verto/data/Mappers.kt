@@ -11,6 +11,7 @@ import com.verto.domain.model.InboxItem
 import com.verto.domain.model.Step
 import com.verto.domain.model.Task
 import com.verto.domain.model.Repeat
+import com.verto.domain.model.RepeatKind
 import kotlinx.datetime.LocalDate
 import kotlin.time.Instant
 
@@ -33,6 +34,8 @@ internal fun TaskEntity.toDomain() = Task(
             days = WireLists.columnToDays(repeatDays),
             start = LocalDate.parse(start),
             end = seriesEnd?.let { LocalDate.parse(it) },
+            kind = RepeatKind.fromWire(repeatKind),
+            every = repeatEvery ?: 1,
         )
     },
     reminders = WireLists.columnToReminders(reminders),
@@ -55,6 +58,8 @@ internal fun Task.toEntity(updatedAt: Long, deletedAt: Long? = null) = TaskEntit
     repeatDays = repeat?.days?.let(WireLists::daysToColumn),
     seriesStart = repeat?.start?.toString(),
     seriesEnd = repeat?.end?.toString(),
+    repeatKind = repeat?.kind?.takeIf { it != RepeatKind.Weekly }?.wire,
+    repeatEvery = repeat?.takeIf { it.kind == RepeatKind.EveryNDays }?.every,
     seriesId = seriesId,
     reminders = WireLists.remindersToColumn(reminders),
     categoryId = categoryId,
