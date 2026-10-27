@@ -5,6 +5,7 @@ import com.verto.data.TestZone
 import com.verto.data.localAt
 import com.verto.data.repository.TaskDraft
 import com.verto.domain.model.CategoryColor
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlin.test.AfterTest
@@ -59,5 +60,16 @@ class TodayDigestTest {
 
         assertEquals(oct(23), today.date)
         assertEquals(listOf("Ontem à noite"), today.rows.map { it.title })
+    }
+
+    @Test
+    fun observe_followsChanges_soAFinishedTaskLeaves() = runTest {
+        val a = graph.tasks.save(TaskDraft(null, "A", dueDate = oct(23)))
+        graph.tasks.save(TaskDraft(null, "B", dueDate = oct(23)))
+        assertEquals(listOf("A", "B"), digest.observe().first().rows.map { it.title })
+
+        graph.tasks.setDone(a, true)
+
+        assertEquals(listOf("B"), digest.observe().first { it.rows.size == 1 }.rows.map { it.title })
     }
 }

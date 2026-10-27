@@ -6,6 +6,8 @@ import com.verto.data.repository.TaskRepository
 import com.verto.domain.SettingsSource
 import com.verto.domain.model.CategoryColor
 import com.verto.domain.rules.TaskListRules
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
 import kotlin.time.Clock
@@ -33,17 +35,18 @@ class TodayDigestSource(
     private val zones: ZoneProvider,
     private val settings: SettingsSource,
 ) {
-    suspend fun current(): TodayDigest {
-        val list = TaskListRules.build(
-            tasks.observeTasks().first(),
-            tasks.observeAllSteps().first(),
-            clock.now(),
-            zones.current(),
-            settings.current().dayStartsAt,
-            tasks.observeDeletedOccurrences().first(),
-        )
+    suspend fun current(): TodayDigest = observe().first()
+
+    /** Redraws on any change to tasks, steps or categories; the clock is read at each change. */
+    fun observe(): Flow<TodayDigest> = combine(
+        tasks.observeTasks(),
+        tasks.observeAllSteps(),
+        tasks.observeDeletedOccurrences(),
+        categories.observeCategories(),
+    ) { taskRows, steps, deleted, live ->
+        val list = TaskListRules.build(taskRows, steps, clock.now(), zones.current(), settings.current().dayStartsAt, deleted)
         val today = list.days[list.todayIndex].date
-        val colors = categories.observeCategories().first().associate { it.id to it.color }
+        val colors = live.associate { it.id to it.color }
         val rows = list.days
             .filter { it.date <= today }
             .flatMap { day -> day.items.map { it to (day.date < today) } }
@@ -51,6 +54,6 @@ class TodayDigestSource(
             .map { (item, overdue) ->
                 TodayRow(item.task.id, item.task.title, item.task.urgent, overdue, item.task.categoryId?.let(colors::get))
             }
-        return TodayDigest(today, rows)
+        TodayDigest(today, rows)
     }
 }

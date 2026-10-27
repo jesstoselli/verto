@@ -3,6 +3,8 @@ package com.verto.android.widget
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,9 +59,15 @@ import org.koin.core.context.GlobalContext
 /** Today's pending tasks on the home screen, overdue ones first, in the list's order and colours. */
 class VertoWidget : GlanceAppWidget() {
 
+    // Collected, not read once: Glance keeps a session alive across updates and taps, and a snapshot
+    // would keep drawing tasks that were already finished.
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val digest = GlobalContext.get().get<TodayDigestSource>().current()
-        provideContent { Content(context, digest) }
+        val source = GlobalContext.get().get<TodayDigestSource>()
+        val first = source.current()
+        provideContent {
+            val digest by source.observe().collectAsState(initial = first)
+            Content(context, digest)
+        }
     }
 }
 
@@ -162,9 +170,10 @@ object WidgetIntents {
     const val EXTRA_NEW_TASK = "com.verto.android.widget.NEW_TASK"
     const val EXTRA_OPEN_TASK = "com.verto.android.widget.OPEN_TASK"
 
-    // A fresh task stack: the list is where both requests are handled, whatever screen was open before.
+    // Brings the running app forward instead of recreating it, so nothing open there is thrown away;
+    // MainActivity gets the request in onNewIntent.
     private fun base(context: Context) = Intent(context, MainActivity::class.java)
-        .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
     fun newTask(context: Context): Intent = base(context).putExtra(EXTRA_NEW_TASK, true)
 

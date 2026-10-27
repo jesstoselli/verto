@@ -53,11 +53,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleWidget(intent)
     }
 
     private fun handleWidget(intent: Intent?) {
         intent ?: return
+        // Reopening from Recents replays the intent that first started the task; it was handled back then.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         when {
             intent.getBooleanExtra(WidgetIntents.EXTRA_NEW_TASK, false) -> LaunchRequests.post(LaunchRequest.NewTask)
             else -> intent.getStringExtra(WidgetIntents.EXTRA_OPEN_TASK)?.let { LaunchRequests.post(LaunchRequest.OpenTask(it)) }
