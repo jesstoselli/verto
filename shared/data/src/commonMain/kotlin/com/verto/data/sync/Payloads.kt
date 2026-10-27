@@ -49,6 +49,7 @@ internal data class TaskPayload(
     val categoryId: String? = null,
     val repeatKind: String? = null,
     val repeatEvery: Int? = null,
+    val reminderTime: String? = null,
 )
 
 @Serializable
@@ -75,6 +76,7 @@ internal fun TaskEntity.toPayload() = TaskPayload(
     categoryId = categoryId,
     repeatKind = repeatKind,
     repeatEvery = repeatEvery,
+    reminderTime = reminderTime,
 )
 
 internal fun StepEntity.toPayload() =

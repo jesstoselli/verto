@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -292,5 +293,15 @@ class TaskRepositoryTest {
 
         tasks.save(tasks.draftFor(id)!!.copy(categoryId = null))
         assertEquals(null, tasks.draftFor(id)!!.categoryId)
+    }
+
+    @Test
+    fun reminderTime_isSaved_andDroppedWithTheDate() = runTest {
+        val id = tasks.save(TaskDraft(null, "Consulta", dueDate = LocalDate(2026, 10, 16), reminderTime = LocalTime(14, 30)))
+        assertEquals(LocalTime(14, 30), tasks.draftFor(id)!!.reminderTime)
+
+        tasks.save(tasks.draftFor(id)!!.copy(dueDate = null))
+
+        assertNull(tasks.draftFor(id)!!.reminderTime)
     }
 }

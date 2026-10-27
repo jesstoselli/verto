@@ -3,6 +3,7 @@ package com.verto.domain.model
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
@@ -38,6 +39,8 @@ data class Task(
     val reminders: Set<ReminderPeriod> = emptySet(),
     /** Null, or an id whose category was deleted, both show as uncategorised. */
     val categoryId: String? = null,
+    /** A chosen time of day; its reminder fires half an hour before it. */
+    val reminderTime: LocalTime? = null,
 ) {
     val isSeries: Boolean get() = repeat != null
 }
@@ -46,6 +49,15 @@ enum class ReminderPeriod(val wire: String) {
     Morning("morning"),
     Afternoon("afternoon"),
     Evening("evening"),
+
+    /** The task's own [Task.reminderTime]: never stored in [Task.reminders], only a slot's kind. */
+    Timed("timed"),
+    ;
+
+    companion object {
+        /** The three set in Ajustes and offered as pills. */
+        val dayParts: List<ReminderPeriod> = listOf(Morning, Afternoon, Evening)
+    }
 }
 
 enum class RepeatKind(val wire: String) {

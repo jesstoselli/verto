@@ -39,7 +39,7 @@ internal object RemoteDecoder {
                 "task" -> SyncJson.decodeFromString(TaskPayload.serializer(), payload).run {
                     // A pin meant "I'll do it today", which outweighs any date; the pin itself is gone.
                     Decoded.Row(
-                        TaskEntity(id, title, notes, if (pinnedToToday) today.toString() else dueDate, dueKind, false, doneAt?.ms(), updatedAt.msOr(receivedAt), deletedAt, urgent, position ?: Int.MAX_VALUE, repeatDays?.let(WireLists::dayNumbersToColumn), seriesStart, seriesEnd, seriesId, WireLists.reminderWiresToColumn(reminders), categoryId, repeatKind, repeatEvery),
+                        TaskEntity(id, title, notes, if (pinnedToToday) today.toString() else dueDate, dueKind, false, doneAt?.ms(), updatedAt.msOr(receivedAt), deletedAt, urgent, position ?: Int.MAX_VALUE, repeatDays?.let(WireLists::dayNumbersToColumn), seriesStart, seriesEnd, seriesId, WireLists.reminderWiresToColumn(reminders), categoryId, repeatKind, repeatEvery, reminderTime),
                     )
                 }
                 "step" -> SyncJson.decodeFromString(StepPayload.serializer(), payload).run {

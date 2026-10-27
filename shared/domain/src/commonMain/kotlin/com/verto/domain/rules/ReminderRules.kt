@@ -7,6 +7,7 @@ import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.atTime
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
@@ -15,6 +16,7 @@ import kotlinx.datetime.todayIn
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 data class ReminderSlot(
@@ -50,15 +52,19 @@ object ReminderRules {
         val dates = generateSequence(today) { it.plus(DatePeriod(days = 1)) }.takeWhile { it <= last }.toList()
         val slots = mutableListOf<ReminderSlot>()
         for (task in tasks) {
-            if (task.doneAt != null || task.isSeries || task.reminders.isEmpty()) continue
+            if (task.doneAt != null || task.isSeries || (task.reminders.isEmpty() && task.reminderTime == null)) continue
             val due = task.dueDate ?: continue
             if (SeriesRules.isPastOccurrence(task, today)) continue
             for (date in dates) {
                 if (!(due == date || (task.urgent && due < date))) continue
-                for (period in task.reminders) {
+                for (period in task.reminders - ReminderPeriod.Timed) {
                     val time = effectiveTime(settings.timeOf(period), settings) ?: continue
                     val at = date.atTime(time).toInstant(zone)
                     if (at > from && at <= to) slots += ReminderSlot(task.id, date, period, at)
+                }
+                task.reminderTime?.let { time ->
+                    val at = timedAt(date, time, zone)
+                    if (at > from && at <= to) slots += ReminderSlot(task.id, date, ReminderPeriod.Timed, at)
                 }
             }
         }
@@ -69,11 +75,26 @@ object ReminderRules {
     fun stillDue(task: Task?, date: LocalDate, period: ReminderPeriod, today: LocalDate): Boolean {
         if (date != today) return false
         if (task == null || task.doneAt != null || task.isSeries) return false
-        if (period !in task.reminders) return false
+        if (period == ReminderPeriod.Timed) {
+            if (task.reminderTime == null) return false
+        } else if (period !in task.reminders) {
+            return false
+        }
         val due = task.dueDate ?: return false
         if (SeriesRules.isPastOccurrence(task, today)) return false
         return due == date || (task.urgent && due < date)
     }
+
+    /**
+     * Half an hour before the chosen time, so a late inexact alarm still lands ahead of it; never before the
+     * day starts. Quiet hours don't apply: she picked this time herself.
+     */
+    fun timedAt(date: LocalDate, time: LocalTime, zone: TimeZone): Instant {
+        val dayStart = date.atStartOfDayIn(zone)
+        return maxOf(date.atTime(time).toInstant(zone) - TIMED_LEAD, dayStart)
+    }
+
+    val TIMED_LEAD: Duration = 30.minutes
 
     /**
      * The period time pushed to the end of quiet hours, or null when that end falls on another day. Public

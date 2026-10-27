@@ -615,4 +615,31 @@ class TaskSheetViewModelTest : ViewModelTest() {
         assertEquals(3, loaded.every)
         assertEquals(setOf(oct(18)), loaded.dates)
     }
+
+    @Test
+    fun reminderTime_isSaved_asksForNotifications_andGoesWithSemData() = runTest {
+        notificationsAllowed = false
+        val vm = viewModel(TaskSheetArgs(initialDate = day))
+        vm.setTitle("Consulta")
+        vm.setReminderTime(LocalTime(14, 30))
+
+        vm.save()
+        val saved = vm.state.first { it.saved }
+
+        assertTrue(saved.askNotificationPermission)
+        assertEquals(LocalTime(14, 30), graph.tasks.observeTasks().first().single().reminderTime)
+
+        val other = viewModel(TaskSheetArgs(initialDate = day))
+        other.setReminderTime(LocalTime(9, 0))
+        other.setNoDate()
+        assertNull(other.state.value.reminderTime)
+    }
+
+    @Test
+    fun editing_loadsTheReminderTime() = runTest {
+        val id = graph.tasks.save(TaskDraft(null, "Consulta", dueDate = day, reminderTime = LocalTime(14, 30)))
+        val vm = viewModel(TaskSheetArgs(taskId = id, initialDate = null))
+
+        assertEquals(LocalTime(14, 30), vm.state.first { it.title == "Consulta" }.reminderTime)
+    }
 }

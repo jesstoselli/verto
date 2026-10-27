@@ -1,5 +1,6 @@
 package com.verto.data.repository
 
+import kotlinx.datetime.LocalTime
 import com.verto.data.ZoneProvider
 import com.verto.data.db.SyncStateEntity
 import com.verto.data.sync.LocalStore
@@ -27,6 +28,8 @@ data class ReminderNotice(
     val stepsTotal: Int,
     val dueDate: LocalDate,
     val urgent: Boolean,
+    /** Set for a timed reminder's notice, which says the time. */
+    val reminderTime: LocalTime? = null,
 )
 
 /**
@@ -88,6 +91,7 @@ class ReminderRepository(
                 stepsTotal = steps.size,
                 dueDate = checkNotNull(task.dueDate),
                 urgent = task.urgent,
+                reminderTime = task.reminderTime,
             )
         }
     }

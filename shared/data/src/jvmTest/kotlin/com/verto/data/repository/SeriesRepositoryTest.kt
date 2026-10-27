@@ -14,6 +14,7 @@ import com.verto.domain.model.RepeatKind
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlinx.serialization.encodeToString
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -539,5 +540,17 @@ class SeriesRepositoryTest {
         val draft = tasks.draftFor(liveOccurrences(sid).first().id)!!
         assertEquals(RepeatKind.EveryNDays, draft.repeatKind)
         assertEquals(3, draft.repeatEvery)
+    }
+
+    @Test
+    fun seriesOccurrences_carryTheReminderTime_andAnEditChangesThem() = runTest {
+        val sid = series.createSeries(TaskDraft(null, "Remédio", reminderTime = LocalTime(8, 0)), setOf(DayOfWeek.TUESDAY), start = today, today = today)
+        val open = liveOccurrences(sid).single()
+        assertEquals("08:00", open.reminderTime)
+
+        series.saveSeries(open.id, TaskDraft(null, "Remédio", reminderTime = LocalTime(9, 0)), setOf(DayOfWeek.TUESDAY), today)
+
+        assertEquals("09:00", liveOccurrences(sid).single().reminderTime)
+        assertEquals("09:00", taskDao.get(sid)!!.reminderTime)
     }
 }

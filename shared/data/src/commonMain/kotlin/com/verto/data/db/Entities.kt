@@ -41,6 +41,8 @@ data class TaskEntity(
     // Series records only: RepeatKind wire value (null = weekly) and the N of "a cada N dias".
     @ColumnInfo(defaultValue = "NULL") val repeatKind: String? = null,
     @ColumnInfo(defaultValue = "NULL") val repeatEvery: Int? = null,
+    // "14:30"; its reminder fires half an hour before.
+    @ColumnInfo(defaultValue = "NULL") val reminderTime: String? = null,
 )
 
 // routineId, plan and energy are legacy columns: new writes leave them null / "low", but the table keeps them.

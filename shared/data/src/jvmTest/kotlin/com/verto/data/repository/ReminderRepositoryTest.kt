@@ -163,4 +163,16 @@ class ReminderRepositoryTest {
 
         assertNull(reminders.claim(sid, oct(23), ReminderPeriod.Morning))
     }
+
+    @Test
+    fun timedTask_isOffered_halfAnHourBefore_andClaimCarriesTheTime() = runTest {
+        val id = tasks.save(TaskDraft(null, "Consulta", dueDate = oct(23), reminderTime = LocalTime(14, 30)))
+
+        val slot = reminders.upcoming().single()
+        assertEquals(ReminderPeriod.Timed, slot.period)
+        assertEquals(localAt(23, 14), slot.at)
+
+        val notice = reminders.claim(id, oct(23), ReminderPeriod.Timed)
+        assertEquals(LocalTime(14, 30), notice!!.reminderTime)
+    }
 }

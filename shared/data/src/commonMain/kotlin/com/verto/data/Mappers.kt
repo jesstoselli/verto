@@ -1,5 +1,6 @@
 package com.verto.data
 
+import kotlinx.datetime.LocalTime
 import com.verto.data.db.CategoryEntity
 import com.verto.data.db.InboxItemEntity
 import com.verto.data.db.StepEntity
@@ -40,6 +41,7 @@ internal fun TaskEntity.toDomain() = Task(
     },
     reminders = WireLists.columnToReminders(reminders),
     categoryId = categoryId,
+    reminderTime = reminderTime?.let { runCatching { LocalTime.parse(it) }.getOrNull() },
 )
 
 /** A write through the app means she picked the date herself, so the legacy pin is cleared. */
@@ -63,6 +65,7 @@ internal fun Task.toEntity(updatedAt: Long, deletedAt: Long? = null) = TaskEntit
     seriesId = seriesId,
     reminders = WireLists.remindersToColumn(reminders),
     categoryId = categoryId,
+    reminderTime = reminderTime?.toString(),
 )
 
 // Steps without a task were routine steps; the migration and the decoder keep them out of the table.

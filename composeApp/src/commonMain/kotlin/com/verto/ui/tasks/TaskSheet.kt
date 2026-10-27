@@ -81,6 +81,7 @@ fun TaskSheet(
     val viewModel = koinViewModel<TaskSheetViewModel>(key = sheetKey) { parametersOf(args, today) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     var pickingDate by remember { mutableStateOf(false) }
+    var pickingTime by remember { mutableStateOf(false) }
     var confirmingDiscard by remember { mutableStateOf(false) }
     val needsConfirmation by rememberUpdatedState(state.isEdit && state.dirty)
 
@@ -223,6 +224,18 @@ fun TaskSheet(
                                 onClick = { viewModel.toggleReminder(period) },
                             )
                         }
+                        VertoChoice(
+                            label = state.reminderTime?.let { "⏰ ${reminderClock(it)}" } ?: "⏰ Hora…",
+                            selected = state.reminderTime != null,
+                            onClick = { pickingTime = true },
+                        )
+                    }
+                    if (state.reminderTime != null) {
+                        Text(
+                            "Lembro meia hora antes.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
 
@@ -266,6 +279,16 @@ fun TaskSheet(
         }
     }
 
+    if (pickingTime) {
+        ReminderTimePicker(
+            initial = state.reminderTime,
+            onPick = {
+                pickingTime = false
+                viewModel.setReminderTime(it)
+            },
+            onDismiss = { pickingTime = false },
+        )
+    }
     if (pickingDate) {
         DueDatePicker(
             initial = state.dates.maxOrNull(),

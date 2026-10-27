@@ -183,6 +183,25 @@ class MigrationTest {
     }
 
     @Test
+    fun version10Database_gainsReminderTimeNull() = runTest {
+        val file = File.createTempFile("verto-v10", ".db").apply { delete() }
+        try {
+            createDatabase(file, 10)
+
+            val db = vertoDatabase(file)
+            try {
+                val task = db.taskDao().get("t1")
+                assertEquals("Fazer IR", task?.title)
+                assertNull(task?.reminderTime)
+            } finally {
+                db.close()
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun version9Database_gainsRepeatKindAndEveryNull() = runTest {
         val file = File.createTempFile("verto-v9", ".db").apply { delete() }
         try {

@@ -102,7 +102,7 @@ class SettingsViewModel(
 
     // Same rule as the alarms, so the warning can never promise something they won't do.
     private fun quietWarning(saved: VertoSettings): String? =
-        ReminderPeriod.entries.mapNotNull { period ->
+        ReminderPeriod.dayParts.mapNotNull { period ->
             val time = saved.timeOf(period)
             when (val effective = ReminderRules.effectiveTime(time, saved)) {
                 time -> null

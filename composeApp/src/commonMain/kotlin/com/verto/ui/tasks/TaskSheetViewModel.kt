@@ -39,6 +39,8 @@ data class TaskSheetState(
     val dates: Set<LocalDate>,
     val urgent: Boolean,
     val reminders: Set<ReminderPeriod> = emptySet(),
+    /** "⏰ Hora…": its reminder fires half an hour before. */
+    val reminderTime: LocalTime? = null,
     val categoryId: String? = null,
     /** Her categories, for the pills; kept current while the sheet is open. */
     val categories: List<Category> = emptyList(),
@@ -82,6 +84,7 @@ fun reminderName(period: ReminderPeriod): String = when (period) {
     ReminderPeriod.Morning -> "Manhã"
     ReminderPeriod.Afternoon -> "Tarde"
     ReminderPeriod.Evening -> "Noite"
+    ReminderPeriod.Timed -> "Hora"
 }
 
 /** "9:00": the hour unpadded, as people write it. */
@@ -120,7 +123,7 @@ class TaskSheetViewModel(
             notes = "",
             dates = setOfNotNull(args.initialDate),
             urgent = false,
-            reminderTimes = settings.current().let { s -> ReminderPeriod.entries.associateWith(s::timeOf) },
+            reminderTimes = settings.current().let { s -> ReminderPeriod.dayParts.associateWith(s::timeOf) },
             steps = emptyList(),
             isEdit = args.taskId != null,
             dirty = false,
@@ -165,6 +168,7 @@ class TaskSheetViewModel(
                             isSeries = repeating,
                             urgent = draft.urgent,
                             reminders = draft.reminders,
+                            reminderTime = draft.reminderTime,
                             categoryId = draft.categoryId,
                             steps = draft.steps.map { step -> step.title },
                             dirty = false,
@@ -194,7 +198,7 @@ class TaskSheetViewModel(
     fun pickDate(date: LocalDate) = change { s -> s.copy(dates = s.dates.filter { it in week }.toSet() + date) }
 
     /** Reminders fire on the task's day, so an undated task cannot keep any. */
-    fun setNoDate() = change { it.copy(dates = emptySet(), weekly = false, reminders = emptySet()) }
+    fun setNoDate() = change { it.copy(dates = emptySet(), weekly = false, reminders = emptySet(), reminderTime = null) }
 
     /**
      * Turning it off on an occurrence keeps only that occurrence's own day: the other pills only stood for
@@ -230,6 +234,8 @@ class TaskSheetViewModel(
     fun toggleReminder(period: ReminderPeriod) = change { s ->
         s.copy(reminders = if (period in s.reminders) s.reminders - period else s.reminders + period)
     }
+
+    fun setReminderTime(time: LocalTime?) = change { it.copy(reminderTime = time) }
 
     fun notificationPermissionAsked() = _state.update { it.copy(askNotificationPermission = false) }
 
@@ -275,6 +281,7 @@ class TaskSheetViewModel(
                     dueDate = current.dates.minOrNull(),
                     urgent = current.urgent,
                     reminders = current.reminders,
+                    reminderTime = current.reminderTime,
                     // A category deleted elsewhere has no pill to clear it with, so it is dropped here.
                     categoryId = current.categoryId?.takeIf { categories.isLive(it) },
                     steps = steps,
@@ -284,7 +291,7 @@ class TaskSheetViewModel(
                 args.fromInboxId?.let { inbox.setState(it, InboxState.Processed) }
                 // Alarms follow the saved rows right away instead of waiting for the next sync or app start.
                 reminders.reschedule()
-                val ask = current.reminders.isNotEmpty() && !permission.granted()
+                val ask = (current.reminders.isNotEmpty() || current.reminderTime != null) && !permission.granted()
                 _state.update { it.copy(saved = true, askNotificationPermission = ask) }
             } catch (e: CancellationException) {
                 throw e

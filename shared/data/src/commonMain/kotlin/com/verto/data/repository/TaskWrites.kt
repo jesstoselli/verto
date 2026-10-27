@@ -84,6 +84,7 @@ internal suspend fun WriteScope.writeTask(
         position = position,
         // Reminders hang off the due date, so an undated task has nothing to remind about.
         reminders = if (dueDate == null) emptySet() else draft.reminders,
+        reminderTime = if (dueDate == null) null else draft.reminderTime,
         categoryId = draft.categoryId,
     )
     // Only a change to the step list re-derives doneAt; otherwise a "Concluir" or "Reabrir" tapped

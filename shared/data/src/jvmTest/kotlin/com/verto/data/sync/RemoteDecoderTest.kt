@@ -51,6 +51,13 @@ class RemoteDecoderTest {
     }
 
     @Test
+    fun reminderTime_survivesTheTrip() {
+        val task = TaskEntity("t", "Consulta", null, "2026-10-20", null, false, null, 4_000, null, reminderTime = "14:30")
+
+        assertEquals(task, roundTrip("task", "t", SyncJson.encodeToString(task.toPayload()), null))
+    }
+
+    @Test
     fun legacyPinnedRecord_landsOnToday() {
         val task = roundTrip<TaskEntity>("task", "t", """{"title":"x","pinnedToToday":true}""", null)
 

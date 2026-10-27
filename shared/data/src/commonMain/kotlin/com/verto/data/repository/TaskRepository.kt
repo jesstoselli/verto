@@ -41,6 +41,7 @@ class TaskRepository(
             dueDate = row.dueDate?.let { LocalDate.parse(it) },
             urgent = row.urgent,
             reminders = WireLists.columnToReminders(row.reminders),
+            reminderTime = row.toDomain().reminderTime,
             categoryId = row.categoryId,
             steps = stepDao.forTask(id).map { StepDraft(it.id, it.title) },
             done = row.doneAt != null,
@@ -114,7 +115,15 @@ class TaskRepository(
                 before += row
                 val position = nextPositionOn(taskDao, target, id, nowMs)
                 // Reminders hang off the due date, so an undated task has nothing to remind about.
-                put(row.copy(dueDate = target, position = position, reminders = if (to == null) null else row.reminders, updatedAt = nowMs))
+                put(
+                    row.copy(
+                        dueDate = target,
+                        position = position,
+                        reminders = if (to == null) null else row.reminders,
+                        reminderTime = if (to == null) null else row.reminderTime,
+                        updatedAt = nowMs,
+                    ),
+                )
             }
         }
         return MoveUndo(before)
@@ -126,7 +135,7 @@ class TaskRepository(
         store.write {
             undo.before.forEach { was ->
                 val row = taskDao.get(was.id)?.takeIf { it.deletedAt == null } ?: return@forEach
-                put(row.copy(dueDate = was.dueDate, position = was.position, reminders = was.reminders, updatedAt = nowMs))
+                put(row.copy(dueDate = was.dueDate, position = was.position, reminders = was.reminders, reminderTime = was.reminderTime, updatedAt = nowMs))
             }
         }
     }

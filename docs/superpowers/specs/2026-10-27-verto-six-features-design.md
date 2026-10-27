@@ -56,7 +56,7 @@ Detalhes:
   - não notifica se concluída;
   - urgente atrasada repete todo dia na mesma hora;
   - nada retroativo;
-  - no máximo uma notificação por (tarefa, data, hora).
+  - no máximo uma notificação por (tarefa, data). Trocar a hora depois que o lembrete do dia já tocou não gera outro naquele dia (decisão minha, na implementação).
 - **Antecedência:** o lembrete dispara 30 minutos antes da hora (decisão dela). Assim, mesmo com o atraso do alarme inexato, ele chega antes do compromisso. Texto da notificação: "Às 14:30". Hora antes das 00:30 dispara à meia-noite do mesmo dia.
 - **Precisão:** inexata, como os outros lembretes. Sem permissão de alarme exato.
 - **Silêncio:** uma hora escolhida a dedo não é adiada pelo silêncio. Ela escolheu a hora, então toca (decisão minha).

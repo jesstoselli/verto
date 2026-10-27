@@ -117,4 +117,42 @@ class ReminderRulesTest {
 
     @Test
     fun noPeriods_noSlots() = assertTrue(slots(t(periods = emptySet(), urgent = true), at(15, 7)).isEmpty())
+
+    private fun timed(time: LocalTime, due: LocalDate = today, urgent: Boolean = false) =
+        t(due = due, periods = emptySet(), urgent = urgent).copy(reminderTime = time)
+
+    @Test
+    fun timedReminder_firesHalfAnHourEarly() {
+        val r = slots(timed(LocalTime(14, 30)), at(15, 7))
+        assertEquals(listOf(at(15, 14)), r.map { it.at })
+        assertEquals(ReminderPeriod.Timed, r.single().period)
+        assertEquals("a|2026-10-15|timed", r.single().key)
+    }
+
+    @Test
+    fun timedReminder_ignoresQuietHours() {
+        assertEquals(listOf(at(15, 22, 30)), slots(timed(LocalTime(23, 0)), at(15, 7)).map { it.at })
+    }
+
+    @Test
+    fun timedReminder_justAfterMidnight_firesAtMidnightTheSameDay() {
+        assertEquals(listOf(at(16, 0)), slots(timed(LocalTime(0, 15), due = LocalDate(2026, 10, 16)), at(15, 7)).map { it.at })
+    }
+
+    @Test
+    fun timedReminder_sitsBesideThePeriods() {
+        val task = timed(LocalTime(16, 0)).copy(reminders = setOf(Morning))
+        assertEquals(listOf(at(15, 9), at(15, 15, 30)), slots(task, at(15, 7)).map { it.at })
+    }
+
+    @Test
+    fun timedReminder_stillDue_onlyWhileTheTaskHasATime() {
+        assertTrue(ReminderRules.stillDue(timed(LocalTime(14, 0)), today, ReminderPeriod.Timed, today))
+        assertFalse(ReminderRules.stillDue(t(), today, ReminderPeriod.Timed, today))
+    }
+
+    @Test
+    fun dayParts_leaveTheTimedOneOut() {
+        assertEquals(listOf(Morning, Afternoon, Evening), ReminderPeriod.dayParts)
+    }
 }

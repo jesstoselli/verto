@@ -19,6 +19,7 @@ data class VertoSettings(
         ReminderPeriod.Morning -> morningAt
         ReminderPeriod.Afternoon -> afternoonAt
         ReminderPeriod.Evening -> eveningAt
+        ReminderPeriod.Timed -> error("A timed reminder goes by the task's own time")
     }
 }
 
