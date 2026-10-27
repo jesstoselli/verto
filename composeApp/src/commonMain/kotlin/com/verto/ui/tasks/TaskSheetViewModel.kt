@@ -13,6 +13,7 @@ import com.verto.domain.SettingsSource
 import com.verto.domain.model.InboxState
 import com.verto.domain.model.Category
 import com.verto.domain.model.ReminderPeriod
+import com.verto.domain.model.RepeatKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,13 +51,32 @@ data class TaskSheetState(
     val deleted: Boolean = false,
     val titleMissing: Boolean = false,
     val saveError: String? = null,
+    /** Repeats at all; [repeatKind] says how. Named for the old "Toda semana" check it replaced. */
     val weekly: Boolean = false,
+    val repeatKind: RepeatKind = RepeatKind.Weekly,
+    /** The N of "a cada N dias". */
+    val every: Int = MIN_EVERY,
     /** Editing an occurrence of a series that still repeats. */
     val isSeries: Boolean = false,
     val confirmDelete: Boolean = false,
     /** Set by a save with reminders while notifications are off; the host shows the system dialog. */
     val askNotificationPermission: Boolean = false,
-)
+) {
+    /** Monthly and every-N-days go by one date, so a second picked day would be quietly ignored; the sheet says so. */
+    val earliestDayOnly: Boolean
+        get() = weekly && dates.size > 1 && (repeatKind == RepeatKind.Monthly || repeatKind == RepeatKind.EveryNDays)
+}
+
+const val MIN_EVERY = 2
+const val MAX_EVERY = 30
+
+fun repeatName(kind: RepeatKind): String = when (kind) {
+    RepeatKind.Weekly -> "Toda semana"
+    RepeatKind.Biweekly -> "A cada 2 semanas"
+    RepeatKind.Weekdays -> "Todo dia útil"
+    RepeatKind.Monthly -> "Todo mês"
+    RepeatKind.EveryNDays -> "A cada N dias"
+}
 
 fun reminderName(period: ReminderPeriod): String = when (period) {
     ReminderPeriod.Morning -> "Manhã"
@@ -124,7 +144,11 @@ class TaskSheetViewModel(
                     if (repeating) {
                         seriesId = draft.seriesId
                         occurrenceDate = draft.dueDate
-                        seriesDates = week.filter { day -> day.dayOfWeek in draft.repeatDays }.toSet()
+                        seriesDates = when (draft.repeatKind) {
+                            // These go by a date, not weekdays; the occurrence's own day stands for them.
+                            RepeatKind.Monthly, RepeatKind.EveryNDays -> setOfNotNull(draft.dueDate)
+                            else -> week.filter { day -> day.dayOfWeek in draft.repeatDays }.toSet()
+                        }
                     }
                     _state.update {
                         it.copy(
@@ -136,6 +160,8 @@ class TaskSheetViewModel(
                                 setOfNotNull(draft.dueDate)
                             },
                             weekly = repeating,
+                            repeatKind = draft.repeatKind,
+                            every = draft.repeatEvery.coerceIn(MIN_EVERY, MAX_EVERY),
                             isSeries = repeating,
                             urgent = draft.urgent,
                             reminders = draft.reminders,
@@ -183,6 +209,18 @@ class TaskSheetViewModel(
             else -> s.copy(weekly = on)
         }
     }
+
+    /** Null is "Não repetir"; any kind turns repeating on, the way the old check did. */
+    fun setRepeat(kind: RepeatKind?) {
+        if (kind == null) {
+            setWeekly(false)
+            return
+        }
+        setWeekly(true)
+        change { s -> if (s.weekly) s.copy(repeatKind = kind) else s }
+    }
+
+    fun setEvery(n: Int) = change { it.copy(every = n.coerceIn(MIN_EVERY, MAX_EVERY)) }
 
     fun toggleUrgent() = change { it.copy(urgent = !it.urgent) }
 
@@ -262,10 +300,11 @@ class TaskSheetViewModel(
     private suspend fun route(current: TaskSheetState, draft: TaskDraft) {
         val dates = current.dates.sorted()
         val weekdays = dates.map { it.dayOfWeek }.toSet()
+        val kind = current.repeatKind
         val occurrenceId = args.taskId
         when {
             current.isSeries && occurrenceId != null && current.weekly ->
-                series.saveSeries(occurrenceId, draft, weekdays, today)
+                series.saveSeries(occurrenceId, draft, weekdays, today, kind, current.every, start = dates.first())
             current.isSeries && occurrenceId != null -> {
                 series.detach(occurrenceId, draft, today)
                 // The other picked days become plain copies, as they would for any task.
@@ -275,8 +314,8 @@ class TaskSheetViewModel(
                 }
             }
             current.weekly && occurrenceId != null ->
-                series.convertToSeries(occurrenceId, draft, weekdays, start = dates.first(), today = today)
-            current.weekly -> series.createSeries(draft, weekdays, start = dates.first(), today = today)
+                series.convertToSeries(occurrenceId, draft, weekdays, start = dates.first(), today = today, kind = kind, every = current.every)
+            current.weekly -> series.createSeries(draft, weekdays, start = dates.first(), today = today, kind = kind, every = current.every)
             dates.size > 1 -> series.saveCopies(draft, dates.toSet())
             else -> tasks.save(draft)
         }

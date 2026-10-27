@@ -8,6 +8,7 @@ import com.verto.domain.model.CategoryColor
 import com.verto.domain.model.InboxSource
 import com.verto.domain.model.InboxState
 import com.verto.domain.model.ReminderPeriod
+import com.verto.domain.model.RepeatKind
 import com.verto.ui.ViewModelTest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -556,5 +557,62 @@ class TaskSheetViewModelTest : ViewModelTest() {
         allowed.toggleReminder(ReminderPeriod.Morning)
         allowed.save()
         assertFalse(allowed.state.first { it.saved }.askNotificationPermission)
+    }
+
+    @Test
+    fun repeatMonthly_createsAMonthlySeries_fromTheEarliestDay() = runTest {
+        val vm = viewModel(TaskSheetArgs(initialDate = oct(20)))
+        vm.setTitle("Pagar luz")
+        vm.toggleDate(oct(17))
+        vm.setRepeat(RepeatKind.Monthly)
+        assertTrue(vm.state.value.earliestDayOnly)
+
+        vm.save()
+        vm.state.first { it.saved }
+
+        val record = graph.tasks.observeTasks().first().single { it.isSeries }
+        assertEquals(RepeatKind.Monthly, record.repeat!!.kind)
+        assertEquals(oct(17), record.repeat!!.start)
+        assertEquals(listOf(oct(17)), visible().map { it.dueDate })
+    }
+
+    @Test
+    fun repeatEveryNDays_keepsTheNumber_withinTwoToThirty() = runTest {
+        val vm = viewModel(TaskSheetArgs(initialDate = today))
+        vm.setTitle("Regar")
+        vm.setRepeat(RepeatKind.EveryNDays)
+        assertEquals(2, vm.state.value.every)
+        vm.setEvery(40)
+        assertEquals(30, vm.state.value.every)
+        vm.setEvery(3)
+
+        vm.save()
+        vm.state.first { it.saved }
+
+        assertEquals(listOf(oct(15), oct(18), oct(21)), visible().map { it.dueDate }.sortedBy { it })
+    }
+
+    @Test
+    fun notRepeating_isWhatNoRepeatKindMeans() = runTest {
+        val vm = viewModel(TaskSheetArgs(initialDate = today))
+        vm.setRepeat(RepeatKind.Weekdays)
+        assertTrue(vm.state.value.weekly)
+
+        vm.setRepeat(null)
+
+        assertFalse(vm.state.value.weekly)
+    }
+
+    @Test
+    fun editingAnOccurrence_loadsTheSeriesKind() = runTest {
+        val sid = graph.series.createSeries(TaskDraft(null, "Regar"), setOf(today.dayOfWeek), start = today, today = today, kind = RepeatKind.EveryNDays, every = 3)
+        val vm = viewModel(TaskSheetArgs(taskId = occurrence(sid, oct(18)), initialDate = null))
+
+        val loaded = vm.state.first { it.title == "Regar" }
+
+        assertTrue(loaded.weekly)
+        assertEquals(RepeatKind.EveryNDays, loaded.repeatKind)
+        assertEquals(3, loaded.every)
+        assertEquals(setOf(oct(18)), loaded.dates)
     }
 }

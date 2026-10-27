@@ -133,7 +133,7 @@ fun TaskCard(
                             if (item.repeating) {
                                 Icon(
                                     Icons.Filled.Refresh,
-                                    contentDescription = "Repete toda semana",
+                                    contentDescription = "Repete",
                                     modifier = Modifier.padding(start = 6.dp).size(14.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

@@ -51,13 +51,13 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.verto.domain.model.RepeatKind
 import com.verto.ui.theme.UrgentCoral
 import com.verto.ui.theme.UrgentCoralLight
 import com.verto.ui.theme.accent
 import com.verto.ui.theme.fieldText
 import com.verto.ui.common.ColorDot
 import com.verto.ui.common.FoldedSurface
-import com.verto.ui.common.VertoCheck
 import com.verto.ui.common.VertoChoice
 import com.verto.ui.common.VertoLineField
 import com.verto.ui.common.VertoPrimaryButton
@@ -188,7 +188,12 @@ fun TaskSheet(
                 }
 
                 if (state.dates.isNotEmpty()) {
-                    WeeklyRow(weekly = state.weekly, onChange = viewModel::setWeekly)
+                    SectionLabel("Repetir")
+                    RepeatChoices(
+                        state = state,
+                        onPick = viewModel::setRepeat,
+                        onEvery = viewModel::setEvery,
+                    )
                 }
 
                 if (state.categories.isNotEmpty()) {
@@ -310,13 +315,32 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun WeeklyRow(weekly: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable { onChange(!weekly) },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        VertoCheck(checked = weekly, onCheckedChange = onChange)
-        Text("Toda semana", style = MaterialTheme.typography.bodyLarge)
+private fun RepeatChoices(state: TaskSheetState, onPick: (RepeatKind?) -> Unit, onEvery: (Int) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        VertoChoice(label = "Não repetir", selected = !state.weekly, onClick = { onPick(null) })
+        RepeatKind.entries.forEach { kind ->
+            VertoChoice(
+                label = if (kind == RepeatKind.EveryNDays && state.weekly && state.repeatKind == kind) "A cada ${state.every} dias" else repeatName(kind),
+                selected = state.weekly && state.repeatKind == kind,
+                onClick = { onPick(kind) },
+            )
+        }
+    }
+    if (state.weekly && state.repeatKind == RepeatKind.EveryNDays) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("A cada", style = MaterialTheme.typography.bodyLarge)
+            IconButton(onClick = { onEvery(state.every - 1) }, enabled = state.every > MIN_EVERY) { Text("−", style = MaterialTheme.typography.titleLarge) }
+            Text("${state.every}", style = MaterialTheme.typography.titleMedium)
+            IconButton(onClick = { onEvery(state.every + 1) }, enabled = state.every < MAX_EVERY) { Text("+", style = MaterialTheme.typography.titleLarge) }
+            Text("dias", style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+    if (state.earliestDayOnly) {
+        Text(
+            "Vale só o dia mais cedo que tu marcou.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
