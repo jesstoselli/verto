@@ -12,9 +12,7 @@ import com.verto.android.MainActivity
 import com.verto.android.R
 import com.verto.data.repository.ReminderNotice
 import com.verto.domain.model.ReminderPeriod
-import com.verto.ui.tasks.dayHeader
-import com.verto.ui.tasks.reminderClock
-import com.verto.ui.tasks.reminderName
+import com.verto.ui.tasks.reminderBody
 import kotlinx.datetime.LocalDate
 
 object ReminderNotifications {
@@ -51,7 +49,7 @@ object ReminderNotifications {
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(notice.title)
-            .setContentText(body(notice, date, period))
+            .setContentText(reminderBody(notice, date, period))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(open)
             .setAutoCancel(true)
@@ -67,18 +65,5 @@ object ReminderNotifications {
     fun cancelTask(context: Context, taskId: String) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.activeNotifications.filter { it.tag == taskId }.forEach { manager.cancel(it.tag, it.id) }
-    }
-
-    // Overdue wins over the step count: the point of an overdue nudge is that the day already went by.
-    // A timed one leads with its time, since it arrives half an hour early.
-    private fun body(notice: ReminderNotice, date: LocalDate, period: ReminderPeriod): String {
-        val time = notice.reminderTime?.takeIf { period == ReminderPeriod.Timed }?.let { "Às ${reminderClock(it)}" }
-        val rest = when {
-            notice.urgent && notice.dueDate < date -> "Ficou de ${dayHeader(notice.dueDate, date).name.lowercase()}"
-            notice.stepsTotal > 0 -> "${notice.stepsLeft} de ${notice.stepsTotal} passos faltando"
-            time != null -> null
-            else -> reminderName(period)
-        }
-        return listOfNotNull(time, rest).joinToString(" · ")
     }
 }
