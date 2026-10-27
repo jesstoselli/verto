@@ -32,12 +32,16 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "com.verto.desktop.MainKt"
+        // Packaging needs a JDK that ships jpackage; Android Studio's bundled one doesn't. Pass one with
+        // -Pverto.packageJdk=/path/to/jdk/Contents/Home when building the .dmg.
+        providers.gradleProperty("verto.packageJdk").orNull?.let { javaHome = it }
         nativeDistributions {
             targetFormats(TargetFormat.Dmg)
             packageName = "Verto"
             packageVersion = "1.0.0"
-            // java.prefs for Ajustes; jdk.unsupported for the bundled SQLite driver.
-            modules("java.prefs", "jdk.unsupported")
+            // From suggestRuntimeModules, plus jdk.crypto.ec: the API's TLS needs elliptic-curve ciphers,
+            // which a trimmed runtime leaves out and `gradlew run` never shows.
+            modules("java.instrument", "java.management", "java.prefs", "jdk.unsupported", "jdk.crypto.ec")
             macOS {
                 bundleID = "com.verto.desktop"
                 iconFile.set(project.file("Verto.icns"))
