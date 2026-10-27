@@ -94,7 +94,7 @@ Detalhes:
   - **Repetidas:** "Regar plantas: 2 de 2", uma linha por série ativa.
 - **O que não tem:** meta, comparação com a semana anterior, pendências ou atrasos. Nada de cobrança.
 - **Semana vazia:** "Semana tranquila." com o peixinho.
-- Também dá pra abrir pelo menu, em "Tua semana", a qualquer hora, sempre com a última semana completa (decisão minha).
+- Também dá pra abrir a qualquer hora em Ajustes > "Tua semana" (o app não tem menu; decisão minha). Mostra a semana atual se for domingo e, nos outros dias, a última semana completa.
 - Usa as tarefas concluídas guardadas no aparelho. O app hoje esconde as feitas depois de uma semana mas não apaga, então dá pra contar. Se faltar histórico, conta o que tiver.
 
 ## Restrições

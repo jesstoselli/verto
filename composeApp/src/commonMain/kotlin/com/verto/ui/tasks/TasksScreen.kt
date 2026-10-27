@@ -75,6 +75,9 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import com.verto.ui.summary.WeekCard
+import com.verto.ui.summary.WeekSummaryHost
+import com.verto.ui.summary.WeekSummaryViewModel
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
@@ -134,8 +137,13 @@ private fun dayRows(list: TaskList, reorder: ReorderState): List<DayRow> = build
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinViewModel()) {
+fun TasksScreen(
+    onOpenSettings: () -> Unit,
+    viewModel: TasksViewModel = koinViewModel(),
+    week: WeekSummaryViewModel = koinViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val weekState by week.state.collectAsStateWithLifecycle()
     val neutral = uncategorisedColor()
     val dark = isDarkSurface()
     val accentOf: (TaskItem) -> Color = { item -> item.task.categoryId?.let { state.categoryColors[it] }?.swatch(dark) ?: neutral }
@@ -295,6 +303,14 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
                     )
                 }
             }
+            if (state.tab == TasksTab.Days && weekState.cardWeek != null) {
+                // Above the list, not in it: the list's scroll maths count its rows by index.
+                WeekCard(
+                    onOpen = { weekState.cardWeek?.let(week::open) },
+                    onDismiss = week::dismiss,
+                    modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                )
+            }
             when (state.tab) {
                 TasksTab.Days -> LazyColumn(
                     state = daysState,
@@ -425,6 +441,8 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
             onDismiss = { movingId = null },
         )
     }
+
+    WeekSummaryHost(week)
 
     if (sheetOpen && today != null) {
         val taskId = sheetTaskId

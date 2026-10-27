@@ -19,6 +19,7 @@ import com.verto.data.repository.firstSyncGate
 import com.verto.data.settings.SettingsRepository
 import com.verto.data.sync.LocalStore
 import com.verto.data.sync.SyncEngine
+import com.verto.data.summary.WeekSummarySource
 import com.verto.data.sync.SyncScheduler
 import com.verto.data.widget.TodayDigestSource
 import com.verto.domain.SettingsSource
@@ -53,6 +54,7 @@ val dataModule = module {
     singleOf(::ReminderRepository)
     single { ReminderActions(get(), get(), get()) }
     singleOf(::TodayDigestSource)
+    singleOf(::WeekSummarySource)
     single { VertoApi(get()) }
     single { AuthSession(get(), get()) }
     single { LegacyTaskMigration(get(), get(), get(), get()) }

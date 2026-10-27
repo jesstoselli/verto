@@ -13,6 +13,8 @@ import com.verto.data.repository.SeriesRepository
 import com.verto.data.repository.TaskRepository
 import com.verto.data.settings.InMemorySettingsStore
 import com.verto.data.settings.SettingsRepository
+import com.verto.data.ZoneProvider
+import com.verto.data.summary.WeekSummarySource
 import com.verto.data.sync.LocalStore
 import com.verto.domain.rules.LogicalDay
 import com.verto.ui.common.Ticker
@@ -71,6 +73,7 @@ class UiTestGraph(start: Instant = uiAt(15, 10)) {
     var generationRuns = 0
     val series = SeriesRepository(store, clock, ids, GenerationGate { generationRuns++; true })
     val upkeep = DailyUpkeep(series, scheduler) { LogicalDay.of(clock.now(), TestZone, settings.current().dayStartsAt) }
+    val weekSummary = WeekSummarySource(store, tasks, clock, ZoneProvider { TestZone }, settings)
 
     /** Moves both the repositories' clock and the screen's ticker. */
     fun advanceTo(instant: Instant) {

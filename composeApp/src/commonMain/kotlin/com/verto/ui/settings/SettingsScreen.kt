@@ -19,14 +19,24 @@ import com.verto.ui.common.Hint
 import com.verto.ui.common.VertoChoice
 import com.verto.ui.common.VertoLineField
 import com.verto.ui.common.VertoSecondaryButton
+import com.verto.ui.summary.WeekSummaryHost
+import com.verto.ui.summary.WeekSummaryViewModel
 import org.koin.compose.viewmodel.koinViewModel
 import com.verto.ui.theme.fieldText
 
 @Composable
-fun SettingsScreen(onOpenAccount: () -> Unit, onClose: () -> Unit, viewModel: SettingsViewModel = koinViewModel()) {
+fun SettingsScreen(
+    onOpenAccount: () -> Unit,
+    onClose: () -> Unit,
+    viewModel: SettingsViewModel = koinViewModel(),
+    week: WeekSummaryViewModel = koinViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     EditorScaffold(title = "Ajustes", onBack = onClose) {
+        EditorSection("Tua semana", hint = "O que tu fez na última semana, sem cobrança.") {
+            VertoSecondaryButton(label = "Ver tua semana", onClick = week::openLatest)
+        }
         CategoriesSection()
         EditorSection("Virada do dia", hint = "Antes desse horário ainda conta como ontem.") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -108,4 +118,5 @@ fun SettingsScreen(onOpenAccount: () -> Unit, onClose: () -> Unit, viewModel: Se
             VertoSecondaryButton(label = "Abrir Conta e sync", onClick = onOpenAccount)
         }
     }
+    WeekSummaryHost(week)
 }

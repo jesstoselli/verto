@@ -7,6 +7,7 @@ import com.verto.ui.common.Ticker
 import com.verto.ui.inbox.InboxViewModel
 import com.verto.ui.settings.CategoriesViewModel
 import com.verto.ui.settings.SettingsViewModel
+import com.verto.ui.summary.WeekSummaryViewModel
 import com.verto.ui.tasks.TaskSheetArgs
 import com.verto.ui.tasks.TaskSheetViewModel
 import com.verto.ui.tasks.TasksViewModel
@@ -25,4 +26,5 @@ val vertoModule = module {
     viewModel { (args: TaskSheetArgs, today: LocalDate) -> TaskSheetViewModel(args, today, get(), get(), get(), get(), get(), get(), get()) }
     viewModelOf(::SettingsViewModel)
     viewModelOf(::CategoriesViewModel)
+    viewModelOf(::WeekSummaryViewModel)
 }
