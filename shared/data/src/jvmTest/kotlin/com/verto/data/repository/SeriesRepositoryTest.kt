@@ -553,4 +553,38 @@ class SeriesRepositoryTest {
         assertEquals("09:00", liveOccurrences(sid).single().reminderTime)
         assertEquals("09:00", taskDao.get(sid)!!.reminderTime)
     }
+
+    @Test
+    fun editingAClampedMonthlyOccurrence_keepsTheSeriesDay() = runTest {
+        val sid = series.createSeries(TaskDraft(null, "Pagar"), setOf(oct(31).dayOfWeek), start = oct(31), today = today, kind = RepeatKind.Monthly)
+        val nov27 = LocalDate(2026, 11, 27)
+        series.ensureOccurrences(nov27)
+        val nov30 = liveOccurrences(sid).single { it.dueDate == "2026-11-30" }
+
+        series.saveSeries(nov30.id, TaskDraft(null, "Pagar luz"), setOf(LocalDate(2026, 11, 30).dayOfWeek), nov27, RepeatKind.Monthly, start = LocalDate(2026, 11, 30))
+
+        assertEquals("2026-10-31", taskDao.get(sid)!!.seriesStart)
+    }
+
+    @Test
+    fun switchingToEveryOtherWeek_countsFromThePickedDay_soTheOpenOneStays() = runTest {
+        // Started Fri 16/10; today is Fri 23/10, an odd week from the start.
+        val sid = series.createSeries(gym(), setOf(DayOfWeek.FRIDAY), start = oct(16), today = today)
+        val open = liveOccurrences(sid).single { it.dueDate == "2026-10-23" }
+
+        series.saveSeries(open.id, gym(), setOf(DayOfWeek.FRIDAY), today, RepeatKind.Biweekly, start = today)
+
+        assertEquals(listOf("2026-10-23"), liveOccurrences(sid).filter { it.dueDate!! >= "2026-10-23" }.map { it.dueDate })
+    }
+
+    @Test
+    fun convertingAWeekendTask_toWeekdays_leavesItAPlainTask() = runTest {
+        val saturday = oct(24)
+        val id = tasks.save(TaskDraft(null, "Ler", dueDate = saturday, steps = listOf(StepDraft(null, "cap 1"))))
+
+        val sid = series.convertToSeries(id, tasks.draftFor(id)!!, setOf(DayOfWeek.SATURDAY), start = saturday, today = today, kind = RepeatKind.Weekdays)
+
+        assertNull(taskDao.get(id)!!.seriesId)
+        assertEquals(listOf("2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29"), liveOccurrences(sid).map { it.dueDate })
+    }
 }

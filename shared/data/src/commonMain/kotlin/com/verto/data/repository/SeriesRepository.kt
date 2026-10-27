@@ -130,8 +130,15 @@ class SeriesRepository(
         val id = ids.newId()
         val now = clock.now()
         val nowMs = now.toEpochMilliseconds()
+        val repeat = rule(days, start, kind, every)
         store.write {
-            newSeries(id, draft, rule(days, start, kind, every), nowMs)
+            newSeries(id, draft, repeat, nowMs)
+            // A Saturday task made "todo dia útil" is not one of its days: it stays a plain task, so no
+            // later edit of the series can tombstone it (and its checked steps) as an off-rule occurrence.
+            if (!repeat.matches(start)) {
+                writeTask(taskDao, stepDao, ids, draft.copy(dueDate = start), taskId, now, keepSeriesLink = false)
+                return@write
+            }
             writeTask(taskDao, stepDao, ids, draft.copy(dueDate = start), taskId, now)
             val task = taskDao.get(taskId) ?: return@write
             put(task.copy(seriesId = id))
@@ -149,8 +156,8 @@ class SeriesRepository(
     }
 
     /**
-     * [start] matters only for the kinds that count from a date (monthly, every N days): editing one to a new
-     * date restarts its count there. The weekly kinds keep the series' original start.
+     * [start] is the earliest day picked in the sheet. Only the kinds that count from a date use it, and only
+     * when the edit really asks for a new count: see [newStart].
      */
     suspend fun saveSeries(
         occurrenceId: String,
@@ -174,8 +181,7 @@ class SeriesRepository(
             val seriesId = taskDao.get(occurrenceId)?.seriesId ?: draft.seriesId ?: return@write
             val series = taskDao.get(seriesId) ?: return@write
             val oldStart = series.seriesStart?.let { LocalDate.parse(it) } ?: today
-            val countsFromStart = kind == RepeatKind.Monthly || kind == RepeatKind.EveryNDays
-            val repeat = rule(days, if (countsFromStart && start != null) start else oldStart, kind, every)
+            val repeat = rule(days, newStart(series.toDomain().repeat, oldStart, kind, every, days, start), kind, every)
             put(
                 series.copy(
                     title = title,
@@ -386,6 +392,24 @@ class SeriesRepository(
         updatedAt = nowMs,
         deletedAt = null,
     )
+
+    /**
+     * Weekly and weekdays never move their start. The kinds that count (every other week, monthly, every N
+     * days) keep it while the old count still lands on the picked day: opening a monthly-31st occurrence on
+     * Nov 30 must not move the series to the 30th. A new kind, a new N, or a day off the old count restarts there.
+     */
+    private fun newStart(
+        old: Repeat?,
+        oldStart: LocalDate,
+        kind: RepeatKind,
+        every: Int,
+        days: Set<DayOfWeek>,
+        start: LocalDate?,
+    ): LocalDate {
+        if (start == null || kind == RepeatKind.Weekly || kind == RepeatKind.Weekdays) return oldStart
+        val sameCount = old != null && old.kind == kind && (kind != RepeatKind.EveryNDays || old.every == every.coerceIn(2, 30))
+        return if (sameCount && rule(days, oldStart, kind, every).matches(start)) oldStart else start
+    }
 
     /** Kinds that count from a date keep only the start's weekday, as the mark that stopping clears. */
     private fun rule(days: Set<DayOfWeek>, start: LocalDate, kind: RepeatKind, every: Int) = when (kind) {
