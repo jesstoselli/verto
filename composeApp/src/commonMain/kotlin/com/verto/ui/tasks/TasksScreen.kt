@@ -214,6 +214,18 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
         sheetOpen = true
     }
 
+    // The widget's "+" and its rows land here; today is needed to open the sheet, so wait for the list.
+    val launch by LaunchRequests.current.collectAsStateWithLifecycle()
+    LaunchedEffect(launch, today) {
+        val request = launch ?: return@LaunchedEffect
+        if (today == null) return@LaunchedEffect
+        when (request) {
+            LaunchRequest.NewTask -> openSheet(null, today)
+            is LaunchRequest.OpenTask -> openSheet(request.taskId, null)
+        }
+        LaunchRequests.consume(request)
+    }
+
     var movingId by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.notice) {

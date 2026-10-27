@@ -1,6 +1,7 @@
 package com.verto.android
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -11,7 +12,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
 import com.verto.data.reminders.ReminderScheduler
 import com.verto.data.sync.SyncScheduler
+import com.verto.android.widget.WidgetIntents
 import com.verto.ui.App
+import com.verto.ui.tasks.LaunchRequest
+import com.verto.ui.tasks.LaunchRequests
 import com.verto.ui.tasks.LocalNotificationPermissionRequester
 import com.verto.ui.tasks.NotificationPermissionRequester
 import org.koin.android.ext.android.inject
@@ -42,6 +46,21 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             CompositionLocalProvider(LocalNotificationPermissionRequester provides notificationRequester) { App() }
+        }
+        // Not on a re-creation: the request was already handed over the first time.
+        if (savedInstanceState == null) handleWidget(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleWidget(intent)
+    }
+
+    private fun handleWidget(intent: Intent?) {
+        intent ?: return
+        when {
+            intent.getBooleanExtra(WidgetIntents.EXTRA_NEW_TASK, false) -> LaunchRequests.post(LaunchRequest.NewTask)
+            else -> intent.getStringExtra(WidgetIntents.EXTRA_OPEN_TASK)?.let { LaunchRequests.post(LaunchRequest.OpenTask(it)) }
         }
     }
 

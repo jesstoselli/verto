@@ -20,6 +20,7 @@ import com.verto.data.settings.SettingsRepository
 import com.verto.data.sync.LocalStore
 import com.verto.data.sync.SyncEngine
 import com.verto.data.sync.SyncScheduler
+import com.verto.data.widget.TodayDigestSource
 import com.verto.domain.SettingsSource
 import com.verto.domain.rules.LogicalDay
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +52,7 @@ val dataModule = module {
     singleOf(::SeriesRepository)
     singleOf(::ReminderRepository)
     single { ReminderActions(get(), get(), get()) }
+    singleOf(::TodayDigestSource)
     single { VertoApi(get()) }
     single { AuthSession(get(), get()) }
     single { LegacyTaskMigration(get(), get(), get(), get()) }
