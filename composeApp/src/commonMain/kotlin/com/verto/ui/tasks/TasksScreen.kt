@@ -241,7 +241,8 @@ fun TasksScreen(
         val result = snackbar.showSnackbar(
             notice.text,
             actionLabel = if (notice.undoable) "Desfazer" else null,
-            duration = SnackbarDuration.Short,
+            // Long enough to reach "Desfazer" after noticing the card is gone.
+            duration = if (notice.undoable) SnackbarDuration.Long else SnackbarDuration.Short,
         )
         if (result == SnackbarResult.ActionPerformed) viewModel.undo(notice) else viewModel.noticeShown(notice)
     }

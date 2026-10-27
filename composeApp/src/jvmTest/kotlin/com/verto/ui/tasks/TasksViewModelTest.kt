@@ -311,4 +311,17 @@ class TasksViewModelTest : ViewModelTest() {
         assertEquals(listOf(oct(15), oct(15)), listOf(a, b).map { graph.tasks.draftFor(it)!!.dueDate })
         assertEquals(oct(14), graph.tasks.draftFor(done)!!.dueDate)
     }
+
+    @Test
+    fun move_toTheDayItIsAlreadyOn_saysSo() = runTest {
+        val id = graph.tasks.save(TaskDraft(null, "Ligar", dueDate = oct(16)))
+        val vm = viewModel()
+        vm.state.first { it.list != null }
+
+        vm.move(id, oct(16))
+
+        val notice = vm.state.first { it.notice != null }.notice!!
+        assertEquals("Já tá em amanhã.", notice.text)
+        assertEquals(false, notice.undoable)
+    }
 }

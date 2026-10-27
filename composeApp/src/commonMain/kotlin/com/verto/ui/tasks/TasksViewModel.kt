@@ -155,6 +155,11 @@ class TasksViewModel(
             return
         }
         val today = list.days.getOrNull(list.todayIndex)?.date ?: return
+        // Swiping "Amanhã" on a task that is already there would otherwise do nothing, silently.
+        if (item.task.dueDate == to) {
+            show(if (to == null) "Já tá em Sem pressa." else "Já tá em ${targetName(to, today)}.", null)
+            return
+        }
         viewModelScope.launch {
             val undo = tasks.move(listOf(taskId), to)
             if (undo.count > 0) show("Movida pra ${targetName(to, today)}", undo)

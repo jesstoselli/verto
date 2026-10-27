@@ -20,6 +20,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +36,7 @@ import androidx.navigation.compose.rememberNavController
 import com.verto.ui.account.AccountScreen
 import com.verto.ui.inbox.InboxScreen
 import com.verto.ui.settings.SettingsScreen
+import com.verto.ui.tasks.LaunchRequests
 import com.verto.ui.tasks.TasksScreen
 import kotlin.reflect.KClass
 
@@ -45,6 +48,18 @@ internal enum class PrimaryTab(val route: Any, val routeClass: KClass<*>, val la
 @Composable
 fun VertoNavHost() {
     val nav = rememberNavController()
+    // A widget request is handled by the task list, so it is brought back from wherever she left the app.
+    val launch by LaunchRequests.current.collectAsState()
+    LaunchedEffect(launch) {
+        // No destination yet means a cold start, which opens on the list anyway (and has no graph to navigate).
+        val here = nav.currentDestination ?: return@LaunchedEffect
+        if (launch != null && !here.hasRoute(TasksRoute::class)) {
+            nav.navigate(TasksRoute) {
+                popUpTo(nav.graph.findStartDestination().id)
+                launchSingleTop = true
+            }
+        }
+    }
     val entry by nav.currentBackStackEntryAsState()
     val destination = entry?.destination
     val showTabs = PrimaryTab.entries.any { destination?.hasRoute(it.routeClass) == true }
