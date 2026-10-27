@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +33,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -66,7 +75,9 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 import org.koin.compose.viewmodel.koinViewModel
 import com.verto.ui.theme.isDarkSurface
 import com.verto.ui.theme.swatch
@@ -203,6 +214,19 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
         sheetOpen = true
     }
 
+    var movingId by rememberSaveable { mutableStateOf<String?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(state.notice) {
+        val notice = state.notice ?: return@LaunchedEffect
+        val result = snackbar.showSnackbar(
+            notice.text,
+            actionLabel = if (notice.undoable) "Desfazer" else null,
+            duration = SnackbarDuration.Short,
+        )
+        if (result == SnackbarResult.ActionPerformed) viewModel.undo(notice) else viewModel.noticeShown(notice)
+    }
+    val firstOverdue = list?.days?.indexOfFirst { it.overdue }?.takeIf { it >= 0 }
+
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(
@@ -267,7 +291,13 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
                 ) {
                     rows.forEach { row ->
                         when (row) {
-                            is DayRow.Header -> stickyHeader(key = row.key) { DayHeaderRow(row.day, today) }
+                            is DayRow.Header -> stickyHeader(key = row.key) {
+                                DayHeaderRow(
+                                    row.day,
+                                    today,
+                                    onBringToToday = if (row.section == firstOverdue) viewModel::bringOverdueToToday else null,
+                                )
+                            }
                             is DayRow.Empty -> item(key = row.key) {
                                 Text(
                                     "Nada marcado.",
@@ -288,6 +318,7 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
                                     onDrop = onReorder,
                                     viewModel = viewModel,
                                     onOpen = { openSheet(row.item.task.id, null) },
+                                    onMoveAsk = { movingId = row.item.task.id },
                                     accent = accentOf(row.item),
                                 )
                             }
@@ -328,6 +359,7 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
                                     onDrop = onReorder,
                                     viewModel = viewModel,
                                     onOpen = { openSheet(item.task.id, null) },
+                                    onMoveAsk = { movingId = item.task.id },
                                     accent = accentOf(item),
                                 )
                             }
@@ -362,6 +394,24 @@ fun TasksScreen(onOpenSettings: () -> Unit, viewModel: TasksViewModel = koinView
                 Text("+", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimary)
             }
         }
+        // Above the "+" so the two never overlap.
+        SnackbarHost(
+            snackbar,
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp),
+        )
+    }
+
+    val moving = movingId?.let { id -> list?.let { (it.days.flatMap { d -> d.items } + it.someday).firstOrNull { item -> item.task.id == id } } }
+    if (moving != null && today != null) {
+        MoveSheet(
+            today = today,
+            current = moving.task.dueDate,
+            onPick = { to ->
+                movingId = null
+                viewModel.move(moving.task.id, to)
+            },
+            onDismiss = { movingId = null },
+        )
     }
 
     if (sheetOpen && today != null) {
@@ -405,12 +455,12 @@ private fun HeaderCountBadge(
 }
 
 @Composable
-private fun DayHeaderRow(day: DaySection, today: LocalDate?) {
+private fun DayHeaderRow(day: DaySection, today: LocalDate?, onBringToToday: (() -> Unit)? = null) {
     val header = today?.let { dayHeader(day.date, it) } ?: DayHeader(day.date.toString(), "")
     val coral = coralColors().coral
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
         Row(
-            Modifier.padding(top = 14.dp, bottom = 8.dp, start = 4.dp),
+            Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp, start = 4.dp),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -425,6 +475,10 @@ private fun DayHeaderRow(day: DaySection, today: LocalDate?) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (day.overdue) coral else MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (onBringToToday != null) {
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onBringToToday) { Text("Trazer pra hoje", color = coral) }
+            }
         }
     }
 }
@@ -441,9 +495,11 @@ private fun LazyItemScope.ReorderableCard(
     onDrop: (List<String>) -> Unit,
     viewModel: TasksViewModel,
     onOpen: () -> Unit,
+    onMoveAsk: () -> Unit,
     accent: Color,
 ) {
     val id = item.task.id
+    val done = item.task.doneAt != null
     val dragged = reorder.draggedId == id
     val currentGroupIds by rememberUpdatedState(groupIds)
     val currentOnDrop by rememberUpdatedState(onDrop)
@@ -467,19 +523,54 @@ private fun LazyItemScope.ReorderableCard(
         // The dragged card follows the finger; animating its placement too would make it jump on each swap.
         Modifier.animateItem()
     }
-    TaskCard(
-        item = item,
-        expanded = expanded,
-        overdue = overdue,
-        today = today,
-        onOpen = onOpen,
-        onToggleExpanded = { viewModel.toggleExpanded(id) },
-        onComplete = { viewModel.complete(id, it) },
-        onToggleStep = viewModel::toggleStep,
-        handleModifier = handle,
+    // A third of the card, so a slightly diagonal scroll never moves a task by accident.
+    val swipe = rememberSwipeToDismissBoxState(positionalThreshold = { it / 3 })
+    val currentToday by rememberUpdatedState(today)
+    val currentMoveAsk by rememberUpdatedState(onMoveAsk)
+    LaunchedEffect(swipe.settledValue) {
+        when (swipe.settledValue) {
+            SwipeToDismissBoxValue.StartToEnd -> currentToday?.let { viewModel.move(id, it.plus(1, DateTimeUnit.DAY)) }
+            // A series occurrence can't move alone; the view model says so instead of opening the picker.
+            SwipeToDismissBoxValue.EndToStart -> if (item.task.seriesId != null) viewModel.move(id, null) else currentMoveAsk()
+            SwipeToDismissBoxValue.Settled -> return@LaunchedEffect
+        }
+        swipe.reset()
+    }
+    SwipeToDismissBox(
+        state = swipe,
         modifier = placement.padding(vertical = 4.dp),
-        accent = accent,
-    )
+        gesturesEnabled = !done && !dragged,
+        backgroundContent = { SwipeHint(swipe.dismissDirection) },
+    ) {
+        TaskCard(
+            item = item,
+            expanded = expanded,
+            overdue = overdue,
+            today = today,
+            onOpen = onOpen,
+            onToggleExpanded = { viewModel.toggleExpanded(id) },
+            onComplete = { viewModel.complete(id, it) },
+            onToggleStep = viewModel::toggleStep,
+            handleModifier = handle,
+            accent = accent,
+        )
+    }
+}
+
+/** What letting go will do, revealed under the card as it slides. */
+@Composable
+private fun RowScope.SwipeHint(direction: SwipeToDismissBoxValue) {
+    val (text, alignment) = when (direction) {
+        SwipeToDismissBoxValue.StartToEnd -> "Amanhã →" to Alignment.CenterStart
+        SwipeToDismissBoxValue.EndToStart -> "← Mover pra…" to Alignment.CenterEnd
+        SwipeToDismissBoxValue.Settled -> return
+    }
+    Box(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.small).padding(horizontal = 20.dp),
+        contentAlignment = alignment,
+    ) {
+        Text(text, color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.labelLarge)
+    }
 }
 
 /**

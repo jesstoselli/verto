@@ -244,4 +244,71 @@ class TasksViewModelTest : ViewModelTest() {
 
         vm.state.first { work !in it.categoryColors }
     }
+
+    @Test
+    fun move_toTomorrow_saysSo_andUndoBringsItBack() = runTest {
+        val id = graph.tasks.save(TaskDraft(null, "Ligar", dueDate = oct(15)))
+        val vm = viewModel()
+        vm.state.first { it.list != null }
+
+        vm.move(id, oct(16))
+
+        val notice = vm.state.first { it.notice != null }.notice!!
+        assertEquals("Movida pra amanhã", notice.text)
+        assertTrue(notice.undoable)
+        assertEquals(oct(16), graph.tasks.draftFor(id)!!.dueDate)
+        graph.rescheduleCount.first { it >= 1 }
+
+        vm.undo(notice)
+
+        vm.state.first { it.notice == null }
+        assertEquals(oct(15), graph.tasks.draftFor(id)!!.dueDate)
+    }
+
+    @Test
+    fun move_names_theTargetDay() = runTest {
+        val id = graph.tasks.save(TaskDraft(null, "Ligar", dueDate = oct(15)))
+        val vm = viewModel()
+        vm.state.first { it.list != null }
+
+        vm.move(id, null)
+        assertEquals("Movida pra Sem pressa", vm.state.first { it.notice != null }.notice!!.text)
+
+        vm.move(id, oct(17))
+        assertEquals("Movida pra sábado", vm.state.first { it.notice?.text != "Movida pra Sem pressa" }.notice!!.text)
+
+        vm.move(id, oct(30))
+        assertEquals("Movida pra 30/10", vm.state.first { it.notice?.text == "Movida pra 30/10" }.notice!!.text)
+    }
+
+    @Test
+    fun move_seriesOccurrence_explainsInstead() = runTest {
+        graph.series.createSeries(TaskDraft(null, "Academia"), setOf(DayOfWeek.FRIDAY), start = oct(15), today = oct(15))
+        val vm = viewModel()
+        val occurrence = vm.state.first { it.list?.days?.any { d -> d.items.isNotEmpty() } == true }
+            .list!!.days.flatMap { it.items }.single()
+
+        vm.move(occurrence.task.id, oct(18))
+
+        val notice = vm.state.first { it.notice != null }.notice!!
+        assertEquals("Tarefa repetida: muda os dias editando.", notice.text)
+        assertEquals(false, notice.undoable)
+        assertEquals(oct(16), graph.tasks.draftFor(occurrence.task.id)!!.dueDate)
+    }
+
+    @Test
+    fun bringOverdueToToday_movesEveryPendingPastTask() = runTest {
+        val a = graph.tasks.save(TaskDraft(null, "A", dueDate = oct(12)))
+        val b = graph.tasks.save(TaskDraft(null, "B", dueDate = oct(14)))
+        val done = graph.tasks.save(TaskDraft(null, "Feita", dueDate = oct(14)))
+        graph.tasks.setDone(done, true)
+        val vm = viewModel()
+        vm.state.first { it.list?.overdueCount == 2 }
+
+        vm.bringOverdueToToday()
+
+        assertEquals("2 tarefas trazidas pra hoje", vm.state.first { it.notice != null }.notice!!.text)
+        assertEquals(listOf(oct(15), oct(15)), listOf(a, b).map { graph.tasks.draftFor(it)!!.dueDate })
+        assertEquals(oct(14), graph.tasks.draftFor(done)!!.dueDate)
+    }
 }

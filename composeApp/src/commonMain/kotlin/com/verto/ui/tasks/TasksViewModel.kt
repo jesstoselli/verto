@@ -7,6 +7,7 @@ import com.verto.data.DailyUpkeep
 import com.verto.data.ZoneProvider
 import com.verto.data.reminders.ReminderScheduler
 import com.verto.data.repository.CategoryRepository
+import com.verto.data.repository.MoveUndo
 import com.verto.data.repository.TaskRepository
 import com.verto.domain.SettingsSource
 import com.verto.domain.model.CategoryColor
@@ -30,6 +31,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.daysUntil
+import kotlinx.datetime.number
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlin.time.Instant
@@ -42,7 +45,13 @@ data class TasksUiState(
     val expanded: Set<String> = emptySet(),
     /** Live categories only: a task pointing at a deleted one finds nothing here and shows as uncategorised. */
     val categoryColors: Map<String, CategoryColor> = emptyMap(),
+    /** A short message under the list, after a move; [Notice.undoable] ones carry a "Desfazer". */
+    val notice: Notice? = null,
 )
+
+data class Notice(val id: Int, val text: String, internal val undo: MoveUndo? = null) {
+    val undoable: Boolean get() = undo != null
+}
 
 private data class DayClock(val now: Instant, val zone: TimeZone, val dayStartsAt: LocalTime) {
     val today get() = LogicalDay.of(now, zone, dayStartsAt)
@@ -63,6 +72,9 @@ class TasksViewModel(
         .map { name -> TasksTab.entries.firstOrNull { it.name == name } ?: TasksTab.Days }
 
     private val expanded = MutableStateFlow(emptySet<String>())
+
+    private val notice = MutableStateFlow<Notice?>(null)
+    private var noticeCount = 0
 
     // Settings are read, not observed: a resume re-reads them so a new day start shows at once.
     private val resumes = MutableStateFlow(0)
@@ -100,14 +112,14 @@ class TasksViewModel(
         ),
         tasks.observeAllSteps(),
         clock,
-        tab,
-        expanded,
-    ) { (taskRows, deleted, categoryColors), steps, day, selected, open ->
+        combine(tab, expanded, notice, ::Triple),
+    ) { (taskRows, deleted, categoryColors), steps, day, (selected, open, shown) ->
         TasksUiState(
             list = TaskListRules.build(taskRows, steps, day.now, day.zone, day.dayStartsAt, deleted),
             tab = selected,
             expanded = open,
             categoryColors = categoryColors,
+            notice = shown,
         )
     }
 
@@ -134,6 +146,54 @@ class TasksViewModel(
         viewModelScope.launch { tasks.reorder(orderedIds) }
     }
 
+    /** Moves one task to [to] (null is "Sem pressa"); a series occurrence only gets an explanation. */
+    fun move(taskId: String, to: LocalDate?) {
+        val list = state.value.list ?: return
+        val item = (list.days.flatMap { it.items } + list.someday).firstOrNull { it.task.id == taskId } ?: return
+        if (item.task.seriesId != null) {
+            show("Tarefa repetida: muda os dias editando.", null)
+            return
+        }
+        val today = list.days.getOrNull(list.todayIndex)?.date ?: return
+        viewModelScope.launch {
+            val undo = tasks.move(listOf(taskId), to)
+            if (undo.count > 0) show("Movida pra ${targetName(to, today)}", undo)
+            requestReschedule()
+        }
+    }
+
+    /** Every pending task on a past day joins the end of today, in the order they are listed. */
+    fun bringOverdueToToday() {
+        val list = state.value.list ?: return
+        val today = list.days.getOrNull(list.todayIndex)?.date ?: return
+        val ids = list.days.filter { it.date < today }.flatMap { it.items }.filter { it.task.doneAt == null }.map { it.task.id }
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            val undo = tasks.move(ids, today)
+            if (undo.count > 0) {
+                show(if (undo.count == 1) "1 tarefa trazida pra hoje" else "${undo.count} tarefas trazidas pra hoje", undo)
+            }
+            requestReschedule()
+        }
+    }
+
+    fun undo(shown: Notice) {
+        val undo = shown.undo ?: return
+        notice.update { if (it?.id == shown.id) null else it }
+        viewModelScope.launch {
+            tasks.undoMove(undo)
+            requestReschedule()
+        }
+    }
+
+    fun noticeShown(shown: Notice) {
+        notice.update { if (it?.id == shown.id) null else it }
+    }
+
+    private fun show(text: String, undo: MoveUndo?) {
+        notice.value = Notice(++noticeCount, text, undo)
+    }
+
     fun onResume() {
         resumes.update { it + 1 }
         // Notification permission may have been granted in the system settings while the app was away.
@@ -152,5 +212,15 @@ class TasksViewModel(
 
     private companion object {
         const val TAB_KEY = "tasks_tab"
+    }
+}
+
+private fun targetName(to: LocalDate?, today: LocalDate): String {
+    if (to == null) return "Sem pressa"
+    return when (val offset = today.daysUntil(to)) {
+        0 -> "hoje"
+        1 -> "amanhã"
+        in 2..6 -> dayHeader(to, today).name.replaceFirstChar { it.lowercase() }
+        else -> "${to.day}/${to.month.number}"
     }
 }

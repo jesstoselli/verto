@@ -1,6 +1,8 @@
 package com.verto.data.repository
 
 import com.verto.data.IdGenerator
+import com.verto.data.db.TaskEntity
+import com.verto.data.isSeries
 import com.verto.data.sync.LocalStore
 import com.verto.data.toDomain
 import com.verto.data.WireLists
@@ -91,6 +93,40 @@ class TaskRepository(
         }
     }
 
+    /**
+     * Moves pending plain tasks to [to] (null is "Sem pressa"), each joining the end of that day in the
+     * given order. Done tasks and anything belonging to a series stay put: a single occurrence has no day
+     * of its own to move to.
+     */
+    suspend fun move(ids: List<String>, to: LocalDate?): MoveUndo {
+        val nowMs = clock.now().toEpochMilliseconds()
+        val target = to?.toString()
+        val before = mutableListOf<TaskEntity>()
+        store.write {
+            ids.forEach { id ->
+                val row = taskDao.get(id) ?: return@forEach
+                if (row.deletedAt != null || row.doneAt != null || row.isSeries || row.seriesId != null) return@forEach
+                if (row.dueDate == target) return@forEach
+                before += row
+                val position = nextPositionOn(taskDao, target, id, nowMs)
+                // Reminders hang off the due date, so an undated task has nothing to remind about.
+                put(row.copy(dueDate = target, position = position, reminders = if (to == null) null else row.reminders, updatedAt = nowMs))
+            }
+        }
+        return MoveUndo(before)
+    }
+
+    /** Puts the day, place and reminders of each moved task back; anything else edited since stays. */
+    suspend fun undoMove(undo: MoveUndo) {
+        val nowMs = clock.now().toEpochMilliseconds()
+        store.write {
+            undo.before.forEach { was ->
+                val row = taskDao.get(was.id)?.takeIf { it.deletedAt == null } ?: return@forEach
+                put(row.copy(dueDate = was.dueDate, position = was.position, reminders = was.reminders, updatedAt = nowMs))
+            }
+        }
+    }
+
     suspend fun delete(id: String) {
         val nowMs = clock.now().toEpochMilliseconds()
         store.write {
@@ -98,4 +134,9 @@ class TaskRepository(
             stepDao.forTask(id).forEach { put(it.copy(deletedAt = nowMs, updatedAt = nowMs)) }
         }
     }
+}
+
+/** What one [TaskRepository.move] changed. */
+class MoveUndo internal constructor(internal val before: List<TaskEntity>) {
+    val count: Int get() = before.size
 }
