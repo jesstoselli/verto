@@ -24,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -78,6 +79,8 @@ fun TaskCard(
 ) {
     val task = item.task
     val done = task.doneAt != null
+    val notes = task.notes?.takeIf { it.isNotBlank() }
+    val hasDetails = item.steps.isNotEmpty() || notes != null
     val coral = coralColors()
     FoldedSurface(
         modifier = modifier.fillMaxWidth(),
@@ -119,6 +122,14 @@ fun TaskCard(
                                 textDecoration = if (done) TextDecoration.LineThrough else null,
                                 color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                             )
+                            if (notes != null) {
+                                Icon(
+                                    NoteGlyph,
+                                    contentDescription = "Tem notas",
+                                    modifier = Modifier.padding(start = 6.dp).size(14.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                             if (item.repeating) {
                                 Icon(
                                     Icons.Filled.Refresh,
@@ -162,17 +173,20 @@ fun TaskCard(
                             fontWeight = FontWeight.Bold,
                         )
                     }
-                    if (item.steps.isNotEmpty()) {
+                    if (hasDetails) {
                         IconButton(onClick = onToggleExpanded) {
                             Icon(
                                 if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                                contentDescription = if (expanded) "Esconder passos" else "Mostrar passos",
+                                contentDescription = when {
+                                    item.steps.isEmpty() -> if (expanded) "Esconder notas" else "Mostrar notas"
+                                    else -> if (expanded) "Esconder passos" else "Mostrar passos"
+                                },
                             )
                         }
                     }
                     CompleteButton(done = done, onClick = { onComplete(!done) })
                 }
-                if (expanded && item.steps.isNotEmpty()) {
+                if (expanded && hasDetails) {
                     Column(Modifier.padding(start = 20.dp, end = 12.dp, bottom = 8.dp)) {
                         item.steps.forEach { step ->
                             val checked = step.doneAt != null
@@ -187,6 +201,21 @@ fun TaskCard(
                                     textDecoration = if (checked) TextDecoration.LineThrough else null,
                                 )
                             }
+                        }
+                        if (notes != null) {
+                            val linkColor = MaterialTheme.colorScheme.primary
+                            Text(
+                                remember(notes, linkColor) { notesWithLinks(notes, linkColor) },
+                                modifier = Modifier.padding(
+                                    start = if (item.steps.isEmpty()) 8.dp else 12.dp,
+                                    top = if (item.steps.isEmpty()) 0.dp else 4.dp,
+                                    bottom = 4.dp,
+                                ),
+                                maxLines = 6,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
