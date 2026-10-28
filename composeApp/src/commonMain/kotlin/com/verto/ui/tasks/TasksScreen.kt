@@ -32,6 +32,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -75,12 +80,15 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import com.verto.data.sync.SyncPhase
+import com.verto.data.sync.SyncScheduler
 import com.verto.ui.summary.WeekCard
 import com.verto.ui.summary.WeekSummaryHost
 import com.verto.ui.summary.WeekSummaryViewModel
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import com.verto.ui.theme.isDarkSurface
 import com.verto.ui.theme.swatch
@@ -248,6 +256,20 @@ fun TasksScreen(
     }
     val firstOverdue = list?.days?.indexOfFirst { it.overdue }?.takeIf { it >= 0 }
 
+    val sync: SyncScheduler = koinInject()
+    val syncStatus by sync.status.collectAsStateWithLifecycle()
+    // Only a sync she started herself explains a failure; the background ones stay quiet.
+    var syncAsked by remember { mutableStateOf(false) }
+    LaunchedEffect(syncStatus.phase) {
+        if (!syncAsked || syncStatus.phase == SyncPhase.Running) return@LaunchedEffect
+        syncAsked = false
+        when (syncStatus.phase) {
+            SyncPhase.Offline -> snackbar.showSnackbar("Sem internet agora. Tento de novo sozinho.")
+            SyncPhase.SessionExpired -> snackbar.showSnackbar("Tua sessão expirou: entra de novo em Ajustes > Conta e sync.")
+            else -> Unit
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(
@@ -295,6 +317,10 @@ fun TasksScreen(
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelLarge,
                 )
+                SyncButton(syncStatus.phase, onClick = {
+                    syncAsked = true
+                    sync.syncNow()
+                })
                 IconButton(onClick = onOpenSettings) {
                     Icon(
                         Icons.Filled.Settings,
@@ -688,4 +714,21 @@ private class ReorderState(private val listState: LazyListState) {
 
     private fun List<String>.swapped(a: Int, b: Int): List<String> =
         toMutableList().also { val t = it[a]; it[a] = it[b]; it[b] = t }
+}
+
+/** Hidden when signed out, since there is nothing to sync with; turns while a sync runs. */
+@Composable
+private fun SyncButton(phase: SyncPhase, onClick: () -> Unit) {
+    if (phase == SyncPhase.SignedOut) return
+    val running = phase == SyncPhase.Running
+    val spin = rememberInfiniteTransition(label = "sync")
+    val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "sync-angle")
+    IconButton(onClick = onClick, enabled = !running) {
+        Icon(
+            SyncGlyph,
+            contentDescription = if (running) "Sincronizando" else "Sincronizar",
+            modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = if (running) angle else 0f },
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+        )
+    }
 }
