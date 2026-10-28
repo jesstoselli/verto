@@ -49,3 +49,19 @@ compose.desktop {
         }
     }
 }
+
+// Builds the app and puts it in /Applications, replacing the installed one, so updating is one command:
+// ./gradlew :desktopApp:installMac -Pverto.packageJdk=...  (packageDmg only builds the .dmg; it installs nothing).
+tasks.register<Exec>("installMac") {
+    group = "distribution"
+    description = "Quits Verto if it's running and installs the freshly built Verto.app in /Applications."
+    dependsOn("createDistributable")
+    val built = layout.buildDirectory.dir("compose/binaries/main/app/Verto.app")
+    // Closing the window leaves Verto in the menu bar, so it is quit for real before its files are replaced.
+    commandLine(
+        "sh", "-c",
+        "osascript -e 'quit app \"Verto\"' >/dev/null 2>&1; sleep 1; " +
+            "rm -rf /Applications/Verto.app && ditto \"\$0\" /Applications/Verto.app && echo 'Verto atualizado em /Applications'",
+        built.get().asFile.absolutePath,
+    )
+}
