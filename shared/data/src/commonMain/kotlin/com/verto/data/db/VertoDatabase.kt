@@ -14,12 +14,14 @@ import androidx.sqlite.execSQL
     entities = [
         InboxItemEntity::class,
         CategoryEntity::class,
+        HabitEntity::class,
+        HabitMarkEntity::class,
         TaskEntity::class,
         StepEntity::class,
         OutboxEntity::class,
         SyncStateEntity::class,
     ],
-    version = 11,
+    version = 12,
     // Phones already hold real data in version 1: auto-migrations only, never a destructive fallback.
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -32,12 +34,15 @@ import androidx.sqlite.execSQL
         AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10),
         AutoMigration(from = 10, to = 11),
+        AutoMigration(from = 11, to = 12),
     ],
 )
 @ConstructedBy(VertoDatabaseConstructor::class)
 abstract class VertoDatabase : RoomDatabase() {
     abstract fun inboxDao(): InboxDao
     abstract fun categoryDao(): CategoryDao
+
+    abstract fun habitDao(): HabitDao
     abstract fun taskDao(): TaskDao
     abstract fun stepDao(): StepDao
     abstract fun outboxDao(): OutboxDao

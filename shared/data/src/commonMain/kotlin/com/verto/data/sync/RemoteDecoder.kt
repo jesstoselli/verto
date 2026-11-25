@@ -2,6 +2,8 @@ package com.verto.data.sync
 
 import com.verto.data.WireLists
 import com.verto.data.db.CategoryEntity
+import com.verto.data.db.HabitEntity
+import com.verto.data.db.HabitMarkEntity
 import com.verto.data.db.InboxItemEntity
 import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
@@ -32,6 +34,12 @@ internal object RemoteDecoder {
             when (entityType) {
                 "category" -> SyncJson.decodeFromString(CategoryPayload.serializer(), payload).run {
                     Decoded.Row(CategoryEntity(id, name, color, updatedAt.msOr(receivedAt), deletedAt))
+                }
+                "habit" -> SyncJson.decodeFromString(HabitPayload.serializer(), payload).run {
+                    Decoded.Row(HabitEntity(id, name, color, position, updatedAt.msOr(receivedAt), deletedAt))
+                }
+                "habit_mark" -> SyncJson.decodeFromString(HabitMarkPayload.serializer(), payload).run {
+                    Decoded.Row(HabitMarkEntity(id, habitId, date, updatedAt.msOr(receivedAt), deletedAt))
                 }
                 "inbox_item" -> SyncJson.decodeFromString(InboxPayload.serializer(), payload).run {
                     Decoded.Row(InboxItemEntity(id, text, createdAt.ms(), source, state, updatedAt.msOr(receivedAt), deletedAt))

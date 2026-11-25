@@ -10,6 +10,7 @@ import com.verto.data.remote.AuthSession
 import com.verto.data.remote.TokenStore
 import com.verto.data.remote.VertoApi
 import com.verto.data.repository.CategoryRepository
+import com.verto.data.repository.HabitRepository
 import com.verto.data.repository.InboxRepository
 import com.verto.data.repository.LegacyTaskMigration
 import com.verto.data.repository.ReminderRepository
@@ -45,6 +46,7 @@ val dataModule = module {
     single { LocalStore(get()) }
     singleOf(::InboxRepository)
     singleOf(::CategoryRepository)
+    singleOf(::HabitRepository)
     singleOf(::TaskRepository)
     single {
         val tokens = get<TokenStore>()

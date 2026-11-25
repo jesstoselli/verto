@@ -183,6 +183,25 @@ class MigrationTest {
     }
 
     @Test
+    fun version11Database_gainsEmptyHabitTables_keepsTasks() = runTest {
+        val file = File.createTempFile("verto-v11", ".db").apply { delete() }
+        try {
+            createDatabase(file, 11)
+
+            val db = vertoDatabase(file)
+            try {
+                assertEquals("Fazer IR", db.taskDao().get("t1")?.title)
+                assertTrue(db.habitDao().observeActive().first().isEmpty())
+                assertTrue(db.habitDao().observeLiveMarks().first().isEmpty())
+            } finally {
+                db.close()
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun version10Database_gainsReminderTimeNull() = runTest {
         val file = File.createTempFile("verto-v10", ".db").apply { delete() }
         try {

@@ -108,3 +108,30 @@ interface CategoryDao {
     @Upsert
     suspend fun upsert(entity: CategoryEntity)
 }
+
+@Dao
+interface HabitDao {
+    @Query("SELECT * FROM habits WHERE deletedAt IS NULL ORDER BY position, name COLLATE NOCASE")
+    fun observeActive(): Flow<List<HabitEntity>>
+
+    @Query("SELECT * FROM habits WHERE id = :id")
+    suspend fun get(id: String): HabitEntity?
+
+    @Query("SELECT MAX(position) FROM habits WHERE deletedAt IS NULL")
+    suspend fun maxPosition(): Int?
+
+    @Upsert
+    suspend fun upsert(entity: HabitEntity)
+
+    @Query("SELECT * FROM habit_marks WHERE deletedAt IS NULL")
+    fun observeLiveMarks(): Flow<List<HabitMarkEntity>>
+
+    @Query("SELECT * FROM habit_marks WHERE id = :id")
+    suspend fun getMark(id: String): HabitMarkEntity?
+
+    @Query("SELECT * FROM habit_marks WHERE habitId = :habitId AND deletedAt IS NULL")
+    suspend fun liveMarksOf(habitId: String): List<HabitMarkEntity>
+
+    @Upsert
+    suspend fun upsertMark(entity: HabitMarkEntity)
+}

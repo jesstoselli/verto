@@ -2,6 +2,8 @@ package com.verto.data.sync
 
 import com.verto.data.WireLists
 import com.verto.data.db.CategoryEntity
+import com.verto.data.db.HabitEntity
+import com.verto.data.db.HabitMarkEntity
 import com.verto.data.db.InboxItemEntity
 import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
@@ -92,3 +94,22 @@ internal data class CategoryPayload(
 )
 
 internal fun CategoryEntity.toPayload() = CategoryPayload(name, color, updatedAt.iso())
+
+@Serializable
+internal data class HabitPayload(
+    val name: String,
+    val color: String,
+    val position: Int = 0,
+    val updatedAt: String? = null,
+)
+
+internal fun HabitEntity.toPayload() = HabitPayload(name, color, position, updatedAt.iso())
+
+@Serializable
+internal data class HabitMarkPayload(
+    val habitId: String,
+    val date: String,
+    val updatedAt: String? = null,
+)
+
+internal fun HabitMarkEntity.toPayload() = HabitMarkPayload(habitId, date, updatedAt.iso())

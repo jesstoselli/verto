@@ -2,6 +2,8 @@ package com.verto.data.sync
 
 import com.verto.data.Today
 import com.verto.data.db.CategoryEntity
+import com.verto.data.db.HabitEntity
+import com.verto.data.db.HabitMarkEntity
 import com.verto.data.db.InboxItemEntity
 import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
@@ -55,6 +57,15 @@ class RemoteDecoderTest {
         val task = TaskEntity("t", "Consulta", null, "2026-10-20", null, false, null, 4_000, null, reminderTime = "14:30")
 
         assertEquals(task, roundTrip("task", "t", SyncJson.encodeToString(task.toPayload()), null))
+    }
+
+    @Test
+    fun habitsAndMarks_surviveTheTrip() {
+        val habit = HabitEntity("h", "Yoga", "orchid", 2, 4_000, null)
+        val mark = HabitMarkEntity("m", "h", "2026-11-25", 4_000, null)
+
+        assertEquals(habit, roundTrip("habit", "h", SyncJson.encodeToString(habit.toPayload()), null))
+        assertEquals(mark, roundTrip("habit_mark", "m", SyncJson.encodeToString(mark.toPayload()), null))
     }
 
     @Test

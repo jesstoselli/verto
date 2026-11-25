@@ -138,3 +138,6 @@ enum class CategoryColor(val wire: String) {
 }
 
 data class Category(val id: String, val name: String, val color: CategoryColor)
+
+/** Something she wants to see how often she does; never a goal or a streak. */
+data class Habit(val id: String, val name: String, val color: CategoryColor)

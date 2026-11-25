@@ -1,6 +1,8 @@
 package com.verto.data.sync
 
 import com.verto.data.db.CategoryEntity
+import com.verto.data.db.HabitEntity
+import com.verto.data.db.HabitMarkEntity
 import com.verto.data.db.InboxItemEntity
 import com.verto.data.db.StepEntity
 import com.verto.data.db.TaskEntity
@@ -25,6 +27,8 @@ class PayloadContractTest {
         "task" to listOf("title", "pinnedToToday"),
         "step" to listOf("order", "title", "energy"),
         "category" to listOf("name", "color"),
+        "habit" to listOf("name", "color"),
+        "habit_mark" to listOf("habitId", "date"),
     )
 
     private val db = inMemoryVertoDatabase()
@@ -39,6 +43,8 @@ class PayloadContractTest {
         put(TaskEntity("t", "IR", null, "2026-10-20", "hard", true, null, 1_000, null))
         put(StepEntity("s", "t", "r", "c", 0, "abrir site", "hyperfocus", null, 1_000, null))
         put(CategoryEntity("c", "Trabalho", "lagoon", 1_000, null))
+        put(HabitEntity("h", "Yoga", "orchid", 0, 1_000, null))
+        put(HabitMarkEntity("m", "h", "2026-11-25", 1_000, null))
     }
 
     @Test

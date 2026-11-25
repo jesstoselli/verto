@@ -87,3 +87,24 @@ data class CategoryEntity(
     val updatedAt: Long,
     val deletedAt: Long?,
 )
+
+@Entity(tableName = "habits")
+data class HabitEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val color: String,
+    val position: Int,
+    val updatedAt: Long,
+    val deletedAt: Long?,
+)
+
+/** One day a habit was done. The id comes from (habit, date), so two devices marking the same day agree. */
+@Entity(tableName = "habit_marks", indices = [Index("habitId")])
+data class HabitMarkEntity(
+    @PrimaryKey val id: String,
+    val habitId: String,
+    // ISO date, the logical day it was done.
+    val date: String,
+    val updatedAt: Long,
+    val deletedAt: Long?,
+)
