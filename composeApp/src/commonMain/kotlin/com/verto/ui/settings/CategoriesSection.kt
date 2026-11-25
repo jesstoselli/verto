@@ -147,7 +147,7 @@ private fun CategoryEditorDialog(
 }
 
 @Composable
-private fun Swatch(color: CategoryColor, selected: Boolean, onClick: () -> Unit) {
+internal fun Swatch(color: CategoryColor, selected: Boolean, onClick: () -> Unit) {
     val fill = color.accent()
     FoldedSurface(
         modifier = Modifier

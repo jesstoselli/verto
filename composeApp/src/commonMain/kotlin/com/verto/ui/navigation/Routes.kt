@@ -9,6 +9,9 @@ data object TasksRoute
 data object InboxRoute
 
 @Serializable
+data object HabitsRoute
+
+@Serializable
 data object AccountRoute
 
 @Serializable

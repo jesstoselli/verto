@@ -4,6 +4,7 @@ import com.verto.data.di.dataModule
 import com.verto.ui.account.AccountViewModel
 import com.verto.ui.common.ClockTicker
 import com.verto.ui.common.Ticker
+import com.verto.ui.habits.HabitsViewModel
 import com.verto.ui.inbox.InboxViewModel
 import com.verto.ui.settings.CategoriesViewModel
 import com.verto.ui.settings.SettingsViewModel
@@ -27,4 +28,5 @@ val vertoModule = module {
     viewModelOf(::SettingsViewModel)
     viewModelOf(::CategoriesViewModel)
     viewModelOf(::WeekSummaryViewModel)
+    viewModelOf(::HabitsViewModel)
 }

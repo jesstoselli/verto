@@ -34,7 +34,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.verto.ui.account.AccountScreen
-import com.verto.ui.inbox.InboxScreen
+import com.verto.ui.habits.HabitsScreen
 import com.verto.ui.settings.SettingsScreen
 import com.verto.ui.tasks.LaunchRequests
 import com.verto.ui.tasks.TasksScreen
@@ -42,7 +42,8 @@ import kotlin.reflect.KClass
 
 internal enum class PrimaryTab(val route: Any, val routeClass: KClass<*>, val label: String) {
     Tasks(TasksRoute, TasksRoute::class, "Tarefas"),
-    Inbox(InboxRoute, InboxRoute::class, "Rascunho"),
+    // Hábitos took the Rascunho's place in the bar; the drafts themselves stay stored and synced.
+    Habits(HabitsRoute, HabitsRoute::class, "Hábitos"),
 }
 
 @Composable
@@ -129,7 +130,7 @@ fun VertoNavHost() {
             popExitTransition = { ExitTransition.None },
         ) {
             composable<TasksRoute> { TasksScreen(onOpenSettings = { nav.navigate(SettingsRoute) }) }
-            composable<InboxRoute> { InboxScreen() }
+            composable<HabitsRoute> { HabitsScreen() }
             composable<AccountRoute> { AccountScreen(onClose = { nav.popBackStack() }) }
             composable<SettingsRoute> {
                 SettingsScreen(onOpenAccount = { nav.navigate(AccountRoute) }, onClose = { nav.popBackStack() })
